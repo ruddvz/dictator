@@ -585,14 +585,8 @@ private struct AboutSettings: View {
     ]
 
     var body: some View {
-        SettingsGroup(title: "Dictator", footer: status) {
-            SettingsRow(title: "Version", detail: "Private, on-device dictation and silent input.") {
-                // Same column as the Open buttons below, so the value sits where their labels do.
-                Text(version)
-                    .font(.hkControl.monospacedDigit())
-                    .foregroundStyle(Theme.ink2)
-                    .frame(minWidth: Theme.buttonMinWidth)
-            }
+        nameplate
+        SettingsGroup(title: "Notices", footer: status) {
             ForEach(documents, id: \.name) { item in
                 SettingsRow(title: item.title, detail: item.detail) {
                     Button("Open") { open(item.name, item.ext) }
@@ -600,6 +594,27 @@ private struct AboutSettings: View {
                 }
             }
         }
+    }
+
+    /// The logo on its stage, with the version under it.
+    private var nameplate: some View {
+        HStack(spacing: Theme.s5) {
+            DictatorMark(height: Theme.s8, cursor: Theme.creamHigh, voice: Theme.heroGlow)
+            VStack(alignment: .leading, spacing: Theme.s1) {
+                Text("Dictator")
+                    .font(.hkStageTitle)
+                    .tracking(-0.8)
+                Text("Version \(version)")
+                    .font(.hkCallout.monospacedDigit())
+                    .foregroundStyle(Theme.stageInk2)
+                    .textSelection(.enabled)
+            }
+            .fixedSize()
+            Spacer(minLength: 0)
+        }
+        .padding(Theme.stagePadding)
+        .stage { SilkView(pattern: .home) }
+        .accessibilityElement(children: .combine)
     }
 
     private var version: String {

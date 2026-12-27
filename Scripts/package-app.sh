@@ -4,7 +4,6 @@ set -euo pipefail
 project_root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$project_root"
 
-swift Scripts/generate-app-icon.swift
 xcodegen generate
 derived_data="$(mktemp -d "${TMPDIR:-/tmp}/Dictator-build.XXXXXX")"
 stage_dir=""

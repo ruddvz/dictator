@@ -1,25 +1,17 @@
 <div align="center">
-  <img src="Dictator/Assets.xcassets/AppIcon.appiconset/icon_512x512.png" alt="Dictator app icon" width="88">
+  <img src="docs/assets/brand/banner.png" alt="Dictator. Hold fn and talk." width="880">
   <h1>Dictator</h1>
   <p><strong>Hold <kbd>fn</kbd>. Speak. Your words appear in any Mac app.</strong><br>
   A fast, private, open-source dictation app for macOS, and an alternative to Wispr Flow.</p>
   <p>
-    <a href="https://github.com/ruddvz/dictator/releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/ruddvz/dictator?style=for-the-badge&label=Download&color=477C67&labelColor=20312A"></a>
-    <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-DCE6DC?style=for-the-badge&labelColor=20312A"></a>
-    <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-DCE6DC?style=for-the-badge&labelColor=20312A">
+    <a href="https://github.com/ruddvz/dictator/releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/ruddvz/dictator?style=for-the-badge&label=Download&color=456F5C&labelColor=1B2722"></a>
+    <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-D6ECE0?style=for-the-badge&labelColor=1B2722"></a>
+    <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-D6ECE0?style=for-the-badge&labelColor=1B2722">
   </p>
   <p><a href="#install">Install</a> · <a href="#using-dictator">Using it</a> · <a href="#features">Features</a> · <a href="#shortcuts">Shortcuts</a> · <a href="#privacy">Privacy</a> · <a href="#troubleshooting">Troubleshooting</a> · <a href="#contributing">Contributing</a></p>
 </div>
 
-<p align="center">
-  <img src="docs/assets/fn-key.jpg" alt="A sculpted fn key sends a sage sound wave into a text cursor" width="512">
-</p>
-
 Dictator turns speech into clean text wherever your cursor is: Messages, Slack, your editor, a browser, a terminal. Hold the **fn (Globe)** key, talk, and let go. Recognition runs **on your Mac**, filler words are tidied up, and you choose whether text is typed straight into the field or shown for review first.
-
-<p align="center">
-  <img src="docs/assets/home-live.png" alt="Dictator Home, ready to listen. Hold fn or choose Dictate." width="512">
-</p>
 
 ## Install
 

@@ -234,19 +234,15 @@ extension AppModel.Screen {
 }
 
 /// Dictator's mark and wordmark, left-aligned on the sidebar icons. The mark is the app icon's
-/// sage ribbon and opens into a lens while dictating; collapsed, only the mark stays.
+/// cursor and voice, and its bowl fills while dictating; collapsed, only the mark stays.
 private struct BrandLockup: View {
     var collapsed: Bool
     var live: Bool
 
     var body: some View {
         HStack(spacing: Theme.s2) {
-            Image(live ? "DictatorMenuBarLive" : "DictatorMenuBar")
-                .resizable()
+            DictatorMark(height: Theme.brandMark, live: live)
                 .frame(width: Theme.iconXL, height: Theme.iconXL)
-                .foregroundStyle(Theme.signal)
-                .contentTransition(.opacity)
-                .animation(Theme.gentle, value: live)
             if !collapsed {
                 // The wordmark in the app's serif voice, like the page titles.
                 Text("Dictator")

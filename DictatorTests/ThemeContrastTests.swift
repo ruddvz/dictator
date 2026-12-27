@@ -36,6 +36,15 @@ final class ThemeContrastTests: XCTestCase {
         }
     }
 
+    /// The pill and its cards are always dark, so the shared inks take their dark values there.
+    func testPillTextMeetsWCAGAAAtTheBrightEndOfItsFill() throws {
+        for (name, color) in [("ink", Theme.ink), ("ink2", Theme.ink2), ("ink3", Theme.ink3),
+                              ("signal", Theme.signal), ("danger", Theme.danger)] {
+            let ratio = try contrast(color, Theme.stageMid, in: .darkAqua)
+            XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(name) on the pill")
+        }
+    }
+
     /// Three inks are only useful if they look like three steps.
     func testInksStepDownInOrder() throws {
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {

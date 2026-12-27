@@ -1,5 +1,15 @@
 # Dictator progress
 
+## Completed: logo and brand (2026-12-27)
+
+- New logo: a D made of a text cursor and a band of silk. Rules: `docs/DESIGN_SYSTEM.md` › Logo.
+- One source: `Scripts/brand/mark.mjs` and `build.mjs` make the app icon, menu bar glyphs, logo files, README banner, social preview and disk image background. `Scripts/generate-app-icon.swift` is gone, and `package-app.sh` uses the committed files.
+- App: `DictatorMark` in the sidebar, the setup tour and About; the setup tour opens each step on a stage that follows the microphone; the pill and its cards use the stage's colours.
+- Disk image: `make-dmg.sh` now makes a branded window and a volume icon. If Finder may not be controlled, it falls back to a plain window.
+- README: the banner replaces the fn key art and the old Home screenshot, which no longer matched the app. Both files are still in `docs/assets`.
+- Checks: the mark's geometry and its tests were compiled and run on Linux, and the icon and glyph files were looked at from 16 px up. The app code was only type checked against stand-in frameworks. NOT done: an Xcode build, the unit test run, `make-dmg.sh` (needs macOS), and any look at the running app.
+- Next, on a Mac: `./Scripts/test.sh`, `./Scripts/install.sh`, then look at the Dock and menu bar icon in light and dark, Help → Dictator Setup Tour, Settings → About, and the pill over a light and a dark window. Run `./Scripts/make-dmg.sh` once and open the result. Take a new Home screenshot for the README.
+
 ## Completed: Silk redesign (2026-12-27)
 
 - The idea and the rules: `docs/DESIGN_SYSTEM.md` › The idea. Your voice lives on a dark stage, your words on lit paper.

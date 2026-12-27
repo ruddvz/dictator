@@ -96,6 +96,7 @@ enum Theme {
     static let iconM: CGFloat = 16           // buttons, inline
     static let iconL: CGFloat = 18           // sidebar, nav, cards
     static let iconXL: CGFloat = 28          // empty states, feature tiles
+    static let brandMark: CGFloat = 22       // the mark beside the wordmark
     static let iconColumn: CGFloat = 20      // fixed slot so labels beside icons line up
     static let iconTile: CGFloat = 32        // tinted square behind a notice glyph
 
@@ -118,7 +119,8 @@ enum Theme {
     static let popoverWidth: CGFloat = 320   // toolbar popovers
     static let searchWidth: CGFloat = 180    // inline search field's text
     static let timeColumn: CGFloat = 80      // the time beside a cancelled dictation
-    static let onboardingSize = CGSize(width: 640, height: 600)
+    static let onboardingSize = CGSize(width: 640, height: 664)
+    static let onboardingStageHeight: CGFloat = 196 // the stage each setup step opens with
 
     // MARK: Opacity
     static let disabledOpacity: Double = 0.4
@@ -180,6 +182,10 @@ enum Theme {
     static let creamLow = fixed(0xE1EAE5)
     static let creamEdge = fixed(0x8FAA9C)                             // the side of a raised key
     static let creamInk = fixed(0x1B2722)
+    /// The pill and its cards: a piece of the stage, floating over other apps.
+    static let pillFill = LinearGradient(colors: [stageMid, stageLow], startPoint: .top, endPoint: .bottom)
+    static let pillEdge = LinearGradient(colors: [stageInk.opacity(0.24), stageInk.opacity(0.09)],
+                                         startPoint: .top, endPoint: .bottom)
 
     // Silk: the threads on a stage and behind page titles (see SilkPattern).
     static let silkPale = fixed(0xD6ECE0)
@@ -646,7 +652,7 @@ struct KeycapShortcut: View {
 
 // MARK: - State icon
 
-/// Stable, native state glyphs around Dictator's own ribbon mark. Status changes stay legible
+/// Stable, native state glyphs around Dictator's own mark. Status changes stay legible
 /// without continuously rebuilding a custom path while the UI is scrolling or recording.
 struct StateIcon: View {
     enum Phase: Equatable { case idle, listening, working, done }

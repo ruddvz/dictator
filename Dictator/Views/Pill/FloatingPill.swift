@@ -522,8 +522,8 @@ struct FloatingPillView: View {
                     model.toggleMeetingFromPill()
                 }
                 // Same material as the pill beside it, so the two read as one control family.
-                .background(Circle().fill(Theme.paper))
-                .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 0.5).allowsHitTesting(false))
+                .background(Circle().fill(Theme.pillFill))
+                .overlay(Circle().strokeBorder(Theme.pillEdge, lineWidth: 0.5).allowsHitTesting(false))
                 .shadow(color: .black.opacity(0.32), radius: 6, y: 2)
                 .transition(.asymmetric(
                     insertion: .scale(scale: 0.3, anchor: .leading).combined(with: .opacity)
@@ -581,11 +581,10 @@ struct FloatingPillView: View {
             .foregroundStyle(Theme.ink)
             .frame(width: pillTargetSize.width, height: pillTargetSize.height)
             // At rest a faint, see-through bar that fills in as it opens.
-            .background(Capsule().fill(isResting ? Theme.paper.opacity(0.6) : Theme.paper))
+            .background(Capsule().fill(Theme.pillFill).opacity(isResting ? 0.6 : 1))
             // The capsule grows around its contents; clipping reveals them instead of letting them spill.
             .clipShape(Capsule())
-            .overlay(Capsule().strokeBorder(stroke,
-                                            lineWidth: isResting ? 1 : 0.5))
+            .overlay(Capsule().strokeBorder(Theme.pillEdge, lineWidth: isResting ? 1 : 0.5))
             // A faint shadow at rest lifts the bar off light desktops; the hairline does it on dark ones.
             .shadow(color: .black.opacity(isResting ? 0.15 : 0.32), radius: isResting ? 2 : 6, y: isResting ? 1 : 2)
             .scaleEffect(isHover && hoveredControl == .dictate ? 1.05 : 1)
@@ -926,9 +925,9 @@ struct FloatingPillView: View {
         .padding(Theme.s3)
         .frame(width: 320)
         .onHover { isHoveringCard = $0 }
-        .background(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous).fill(Theme.paper))
+        .background(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous).fill(Theme.pillFill))
         .overlay(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous)
-            .strokeBorder(Theme.hairline, lineWidth: 0.5))
+            .strokeBorder(Theme.pillEdge, lineWidth: 0.5))
         .shadow(color: .black.opacity(0.3), radius: 8, y: 3)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Finished transcript")
@@ -981,8 +980,8 @@ struct FloatingPillView: View {
         .padding(.top, 14)
         .padding(.bottom, Theme.s4)
         .frame(width: 340, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Theme.r1, style: .continuous).fill(Theme.heroBase))
-        .overlay(RoundedRectangle(cornerRadius: Theme.r1, style: .continuous).strokeBorder(Theme.ink.opacity(0.08), lineWidth: Theme.hairlineWidth))
+        .background(RoundedRectangle(cornerRadius: Theme.r1, style: .continuous).fill(Theme.pillFill))
+        .overlay(RoundedRectangle(cornerRadius: Theme.r1, style: .continuous).strokeBorder(Theme.pillEdge, lineWidth: Theme.hairlineWidth))
         .shadow(color: .black.opacity(0.28), radius: 14, y: 6)
         .onHover { isHoveringCard = $0 }
         // Dark in both modes, so the shared tokens resolve to their dark values here.
@@ -1098,13 +1097,6 @@ struct FloatingPillView: View {
         Button("Hide Dictation Bar") { model.showsFloatingPill = false }
     }
 
-    private var stroke: Color {
-        switch phase {
-        case .idle, .error: Theme.ink.opacity(0.22)
-        default: Theme.ink.opacity(0.12)
-        }
-    }
-
     /// Elapsed time, only once a dictation runs long enough for it to help.
     /// Shown from 30 s on, in a fixed-width slot so the pill grows once instead of every second.
     private var elapsed: some View {
@@ -1185,8 +1177,8 @@ private struct PillHint: View {
         .padding(.leading, 9)
         .padding(.trailing, shortcut == nil ? 9 : 3)
         .frame(height: 22)
-        .background(Capsule().fill(Theme.paper))
-        .overlay(Capsule().strokeBorder(Theme.ink.opacity(0.12), lineWidth: 0.5))
+        .background(Capsule().fill(Theme.pillFill))
+        .overlay(Capsule().strokeBorder(Theme.pillEdge, lineWidth: 0.5))
         .shadow(color: .black.opacity(0.28), radius: 5, y: 2)
         .accessibilityHidden(true) // the controls carry their own labels
     }
@@ -1249,7 +1241,7 @@ private struct PillIconButton: View {
             .background(Capsule().fill(disabled ? tint.opacity(0.1)
                                        : prominent ? Theme.signal.opacity(hovering ? 1 : 0.9)
                                        : tint.opacity(hovering ? (solid ? 0.3 : 0.16) : quiet ? 0 : solid ? 0.2 : 0.1)))
-            .background(Capsule().fill(solid ? Theme.paper : .clear))
+            .background(Capsule().fill(solid ? Theme.stageLow : .clear))
             .animation(Theme.snappy, value: hovering)
             .contentShape(Capsule())
         }

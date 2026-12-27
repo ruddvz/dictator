@@ -61,9 +61,9 @@ struct MeetingResultCard: View {
         }
         .padding(Theme.s4)
         .frame(width: 340, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous).fill(Theme.paper))
+        .background(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous).fill(Theme.pillFill))
         .overlay(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous)
-            .strokeBorder(Theme.hairline, lineWidth: 0.5))
+            .strokeBorder(Theme.pillEdge, lineWidth: 0.5))
         .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
         .onHover { isHovering = $0 }
         .animation(Theme.snappy, value: isDigesting)
@@ -234,9 +234,9 @@ struct MeetingNoticeCard: View {
         .padding(.horizontal, Theme.s3)
         .padding(.vertical, Theme.s2 + 2)
         .frame(width: 340, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous).fill(Theme.paper))
+        .background(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous).fill(Theme.pillFill))
         .overlay(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous)
-            .strokeBorder(Theme.hairline, lineWidth: 0.5))
+            .strokeBorder(Theme.pillEdge, lineWidth: 0.5))
         .shadow(color: .black.opacity(0.3), radius: 8, y: 3)
         .onHover { isHovering = $0 }
         .accessibilityElement(children: .contain)
