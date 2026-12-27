@@ -1,5 +1,11 @@
 # Dictator progress
 
+## Completed: README and changelog cover the merged features (2026-12-28)
+
+- Added what came in with the merge: Whisper dictation, spoken lists and paragraphs, the file queue, speaker labels, microphone order, lowering audio, and transcribing the latest dictation again. Each was checked against the code, not in the running app.
+- "Format speaker turns" only alternates Speaker 1 and Speaker 2 by paragraph. The README says plainly that speakers are not identified.
+- NOT checked live yet: Whisper dictation, the file queue and speaker tools. Try them before releasing, since the README now promises them.
+
 ## Completed: 2.0 checked on the Mac and merged into main (2026-12-28), not released
 
 - main (Whisper engine, writing structure, batch queue, speaker tools) is merged into `cleo/zealous-euler-6sdtez`. Data backed up first to `~/Dictator-backups/2026-12-27-before-2.0/`. 501 tests, 10 skipped, 0 failures.

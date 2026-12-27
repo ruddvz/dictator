@@ -55,6 +55,10 @@ These need a person to hold fn and speak, so ask the owner. Quit other dictation
 4. A password field: nothing is typed.
 5. Watch the pill over a light and a dark window: listening, writing, typed, cancelled, failed.
 6. Unplug the microphone while speaking. Turn Accessibility off, then on.
+7. Choose WhisperKit in Settings → Dictation, download its default model, and dictate in English and in one other language with Auto-detect.
+8. Say "first ... second ... third ..." and a dictation of 60 words or more: a list, then paragraphs.
+9. Drop three recordings on Files at once: all three finish, and a failed one can be retried.
+10. Record a two-minute meeting, format its speaker turns, and rename Speaker 1.
 
 ## 4. Access and speed
 

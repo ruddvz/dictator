@@ -18,6 +18,18 @@ A new look for everything you see, and a voice to match the name.
 - A new logo, app icon and menu bar icon with a shape for every state, and a menu that opens on a card.
 - Search in Settings, ⌘F on every page with something to find, and commands for every page.
 - Undo for deletes, and an app picker for app profiles.
+- Dictate with Whisper, a third engine that runs on your Mac: many languages, automatic language detection, and six model sizes.
+- Spoken lists, paragraph breaks in long dictations, and greetings and sign-offs on their own lines in emails.
+- Files takes several recordings at once and works through them in order.
+- Label speaker turns and rename speakers in meeting notes. Dictator doesn't recognise who is talking.
+- A preferred order for microphones, and a choice to lower other audio to 15% while you dictate instead of muting it.
+- Writing mode, engine and language in the dictation bar's right-click menu, and "Correct Last Dictation" there and in the menu bar.
+
+**Better**
+
+- Names from your vocabulary are matched by sound as well as spelling, so "super base" becomes "Supabase".
+- Whispered and quiet speech is raised before Parakeet hears it.
+- Consecutive dictations in the same app get a space between them.
 
 **Fixed**
 
