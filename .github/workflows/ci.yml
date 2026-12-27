@@ -24,7 +24,6 @@ jobs:
       - name: Build and test
         env:
           TEST_RUNNER_DICTATOR_SNAPSHOT_DIR: ${{ runner.temp }}/snapshots
-          TEST_RUNNER_DICTATOR_SNAPSHOT_WIDTH: "1045"
         run: |
           mkdir -p "$TEST_RUNNER_DICTATOR_SNAPSHOT_DIR"
           set -o pipefail

@@ -1,5 +1,14 @@
 # Dictator progress
 
+## Completed: one window, one stage, one sheet (2026-12-27)
+
+- The whole window is now the stage, with one silk across the top that answers your voice on every page. What you said is written on one sheet of paper laid over it. Rules: `docs/DESIGN_SYSTEM.md` › The idea and The bands. Frame: `HubFrame.swift`.
+- Home: a record in the serif with times in the margin and figures in a column. Insights: a giant word count, your rank, and the year drawn as one voice. Style: one sentence marked up like a proof. Transforms and Meeting notes: a list beside a document you edit where it stands. Files: the band is the drop zone, and the whole page takes a drop. Vocabulary: a dictionary in columns. Settings, Home, Files, Meeting notes and Vocabulary search with ⌘F.
+- Fixed on the way: Files put an old transcript back on every visit; Files accepted drops that are not recordings; earlier meeting notes couldn't be read during a recording; the open dictation was listed twice; a streak longer than a week named the wrong start day; editors with fixed heights hid long text; long rows lacked VoiceOver actions.
+- Not touched: text insertion code and the Silent Lab.
+- Checks: the year chart's sums, the dictionary columns and the cleanup proof were compiled and tested on Linux. The rest was only type checked against stand-in frameworks, and the test files were only parsed. NOT done: an Xcode build, the full unit test run, and any look at the running app.
+- Next, on a Mac: `docs/CHECK_ON_MAC.md`.
+
 ## Completed: Silk pill, menu bar, and Dictator's voice (2026-12-27)
 
 - Pill: redrawn as `PillStage`, one stage behind every state. Three directions were compared first; see `docs/PILL_UX_ANALYSIS.md` › The Silk pill. Insertion code was not touched.

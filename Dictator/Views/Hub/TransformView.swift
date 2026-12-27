@@ -46,26 +46,33 @@ struct TransformView: View {
     }
 
     var body: some View {
-        ScrollView {
-            PageColumn {
-                PageHeader(title: "Transforms",
-                           subtitle: "You said it. Now say it better. Rewrites happen on this Mac, and you see the result first.") {
-                    Button("New transform", icon: .plus) {
-                        styleEditorRequest = WritingStyleEditorRequest(preset: nil)
-                    }
-                    .buttonStyle(PrimaryButtonStyle())
-                    .disabled(model.writingStylePresets.count >= WritingStylePreset.maximumCount || model.localTransformService.isTransforming)
+        HubPage(.transforms, fillsWidth: true) {
+            StageHeader("Transforms", subtitle: "You said it. Now say it better. You see the result before anything changes.") {
+                Button("New transform", icon: .plus) {
+                    styleEditorRequest = WritingStyleEditorRequest(preset: nil)
                 }
-
-                transformPicker
-                transcriptCard
-                if !draft.isEmpty { previewCard }
-                if model.canUndoLocalTransform { undoCard }
-                selectedTextEditCard
-
-                Text("Runs on Apple’s on-device model. No cloud fallback.")
-                    .font(.hkCaption)
-                    .foregroundStyle(Theme.ink2)
+                .buttonStyle(StageButtonStyle())
+                .disabled(model.writingStylePresets.count >= WritingStylePreset.maximumCount || model.localTransformService.isTransforming)
+                .help(model.writingStylePresets.count >= WritingStylePreset.maximumCount
+                      ? "You have all \(WritingStylePreset.maximumCount) of your own transforms. Delete one to add another."
+                      : "Write your own instruction")
+            }
+        } content: {
+            HStack(spacing: 0) {
+                rail.frame(width: Theme.railWidth)
+                ColumnRule()
+                SheetScroll {
+                    source
+                    if !draft.isEmpty { result }
+                    if model.canUndoLocalTransform { undoRow }
+                    selectedTextEditCard
+                    if !model.localTransformService.modelIsAvailable {
+                        Label(model.localTransformService.availabilityMessage, icon: .info)
+                            .font(.hkCaption)
+                            .foregroundStyle(Theme.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             }
         }
         .alert(errorTitle, isPresented: Binding(
@@ -99,7 +106,7 @@ struct TransformView: View {
     }
 
     private var selectedTextEditCard: some View {
-        SettingsGroup(title: "Edit selected text by voice") {
+        SettingsGroup(title: "Or do it anywhere, by voice") {
             if model.selectedTextEditOriginal.isEmpty {
                 SettingsRow(title: "Select text anywhere, hold the shortcut, say the change",
                             detail: model.insertion.isEnabled ? model.selectedTextEditShortcutStatus
@@ -125,6 +132,7 @@ struct TransformView: View {
                         Button(model.selectedTextEditApplied ? "Done" : "Discard", icon: .close) {
                             model.clearSelectedTextEdit()
                         }
+                            .buttonStyle(SecondaryButtonStyle())
                             .disabled(model.isSelectedTextEditCapturing || model.isFinalizingSelectedTextEdit || model.isApplyingSelectedTextEdit)
                     }
 
@@ -172,7 +180,7 @@ struct TransformView: View {
 
                         if !model.selectedTextEditDraft.isEmpty {
                             if model.selectedTextEditApplied {
-                                Label("Applied once. Undo with ⌥⇧U in the target field.", icon: .checkCircle)
+                                Label("Applied once. Undo with \(TextInsertionService.undoShortcut.label) in that field.", icon: .checkCircle)
                                     .font(.hkCaption)
                                     .foregroundStyle(Theme.ink2)
                             } else {
@@ -222,71 +230,86 @@ struct TransformView: View {
         }
     }
 
-    private var transcriptCard: some View {
-        PageSection("Your text") {
-            if !currentText.isEmpty {
-                Text("\(currentText.count.formatted()) characters")
-                    .font(.hkMeta.monospacedDigit())
-                    .foregroundStyle(Theme.ink3)
-            }
-        } content: {
-            if currentText.isEmpty {
-                HStack(spacing: Theme.s4) {
-                    Text("Dictate or pick a dictation from History to transform.")
-                        .font(.hkCallout)
-                        .foregroundStyle(Theme.ink2)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: Theme.s2)
-                    Button("Go to Home") { model.screen = .dictation }
-                        .buttonStyle(SecondaryButtonStyle())
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    TextEditor(text: transcriptBinding)
-                        .font(.hkBody)
-                        .lineSpacing(Theme.leading)
-                        .scrollContentBackground(.hidden)
-                        .frame(minHeight: Theme.editorMedium, maxHeight: Theme.editorTallMax)
-                        .disabled(isBusy)
-                        .padding(Theme.s3)
-                        .accessibilityLabel("Text to transform")
-                        .accessibilityHint("Enter or edit the text you want Dictator to transform.")
-                    RowDivider()
-                    HStack(spacing: Theme.s2) {
-                        Text(selectedStyle?.name ?? selectedAction.rawValue)
-                            .font(.hkCallout.weight(.medium))
-                        Text(selectedStyle == nil && !selectedAction.requiresLanguageModel
-                             ? "Text rules, instant"
-                             : model.localTransformService.modelIsAvailable ? "On-device model" : model.localTransformService.availabilityMessage)
-                            .font(.hkCaption)
-                            .foregroundStyle(Theme.ink3)
-                            .lineLimit(1)
-                        Spacer()
-                        if let statusMessage {
-                            Text(statusMessage).font(.hkCaption).foregroundStyle(Theme.ink2).lineLimit(1)
-                        }
-                        Button {
-                            Task { await createPreview() }
-                        } label: {
-                            Label(model.localTransformService.isTransforming ? "Working…" : "Preview",
-                                  icon: model.localTransformService.isTransforming ? .clock : .sparkle)
-                        }
+    // MARK: You said
+
+    /// The text to work on, and the one action: the chosen transform, by name.
+    @ViewBuilder
+    private var source: some View {
+        if currentText.isEmpty { nothingSaid } else { editor }
+    }
+
+    private var nothingSaid: some View {
+        VStack(alignment: .leading, spacing: Theme.s3) {
+            Text("Say something first.").font(.hkTitle1).tracking(-0.6)
+            Text("Transforms work on your latest dictation. Dictate something new, or bring one back from History.")
+                .font(.hkCallout)
+                .foregroundStyle(Theme.ink2)
+                .frame(maxWidth: Theme.readingWidth, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: Theme.controlGap) {
+                if let latest = model.dictationHistory.first {
+                    Button("Use my last dictation", icon: .undo) { model.restoreDictation(latest) }
                         .buttonStyle(PrimaryButtonStyle())
-                        .disabled(!canGenerate)
-                    }
-                    .padding(.horizontal, Theme.rowPaddingH)
-                    .padding(.vertical, Theme.s3)
+                        .disabled(isBusy)
+                        .help(latest.text)
                 }
-                .surface(.lifted)
+                Button("Go to Home") { withAnimation(Theme.snappy) { model.screen = .dictation } }
+                    .buttonStyle(SecondaryButtonStyle())
+            }
+            .padding(.top, Theme.s1)
+        }
+    }
+
+    private var editor: some View {
+        VStack(alignment: .leading, spacing: Theme.s3) {
+            HStack {
+                Text("You said")
+                    .font(.hkCaption.weight(.medium))
+                    .foregroundStyle(Theme.signal)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: Theme.s2)
+                if !currentText.isEmpty {
+                    Text(currentText.count == 1 ? "1 character" : "\(currentText.count.formatted()) characters")
+                        .font(.hkMeta.monospacedDigit())
+                        .foregroundStyle(Theme.ink3)
+                }
+            }
+            GrowingEditor(text: transcriptBinding, font: .hkReading, lineSpacing: Theme.readingLeading,
+                          minHeight: Theme.editorShort,
+                          label: "Text to transform", hint: "Enter or edit the text you want Dictator to transform.")
+                .disabled(isBusy)
+            HStack(spacing: Theme.s3) {
+                Button {
+                    Task { await createPreview() }
+                } label: {
+                    Label(model.localTransformService.isTransforming ? "Working…" : selectedName,
+                          icon: model.localTransformService.isTransforming ? .clock : .sparkle)
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(!canGenerate)
+                .help("Show the result, without changing your text (⌘↩)")
+                Text(statusMessage ?? runsWhere)
+                    .font(.hkCaption)
+                    .foregroundStyle(Theme.ink3)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    private var selectedName: String { selectedStyle?.name ?? selectedAction.rawValue }
+
+    private var runsWhere: String {
+        if selectedStyle == nil && !selectedAction.requiresLanguageModel { return "Text rules, instant" }
+        return model.localTransformService.modelIsAvailable ? "Runs on this Mac" : "Needs the on-device model"
     }
 
     private var transcriptBinding: Binding<String> {
         Binding(get: { model.transcriber.text }, set: { model.editCurrentDictation($0) })
     }
 
-    /// One tile in the transform grid: a built-in transform or one of yours.
+    /// One line in the rail: a built-in transform or one of yours.
     private enum TransformChoice: Identifiable {
         case builtIn(LocalWritingTransform)
         case custom(WritingStylePreset)
@@ -303,59 +326,96 @@ struct TransformView: View {
         LocalWritingTransform.allCases.map(TransformChoice.builtIn) + model.writingStylePresets.map(TransformChoice.custom)
     }
 
-    /// Card grid: built-in transforms, then your own. "New transform" in the header adds one.
-    private var transformPicker: some View {
-        PageSection("Choose a transform") {
-            if !model.writingStylePresets.isEmpty {
-                Text("\(model.writingStylePresets.count) of \(WritingStylePreset.maximumCount) custom")
-                    .font(.hkCaption.monospacedDigit())
-                    .foregroundStyle(Theme.ink2)
-            }
-        } content: {
-            CardGrid(items: transformChoices) { choice in
-                switch choice {
-                case .builtIn(let action):
-                    SelectableCard(title: action.rawValue,
-                                   detail: action.requiresLanguageModel && !model.localTransformService.modelIsAvailable
-                                       ? action.description + " Needs the on-device model."
-                                       : action.description,
-                                   symbol: action.symbol,
-                                   isSelected: selectedStyle == nil && selectedAction == action,
-                                   detailLines: 3) {
-                        selectedAction = action
-                        selectedStyleID = nil
-                        selectedStyleCameFromProfile = false
-                        clearPreview()
+    // MARK: Rail
+
+    /// Built-in transforms, then your own. "New transform" on the stage adds one.
+    private var rail: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.s0) {
+                ForEach(transformChoices) { choice in
+                    if case .custom(let style) = choice, style.id == model.writingStylePresets.first?.id {
+                        Text("Yours, \(model.writingStylePresets.count) of \(WritingStylePreset.maximumCount)")
+                            .font(.hkCaption.weight(.medium).monospacedDigit())
+                            .foregroundStyle(Theme.ink3)
+                            .padding(.horizontal, Theme.s3)
+                            .padding(.top, Theme.s4)
+                            .padding(.bottom, Theme.s1)
                     }
-                    .disabled(model.localTransformService.isTransforming)
-                case .custom(let style):
-                    SelectableCard(title: style.name, detail: style.instructions, symbol: "textformat",
-                                   isSelected: selectedStyleID == style.id, detailLines: 3, action: {
-                        selectedStyleID = style.id
-                        selectedStyleCameFromProfile = false
-                        clearPreview()
-                    }) {
-                        // Room for the ⋯ button, which sits over the card because a button can't hold a menu.
-                        Color.clear.frame(height: Theme.s5)
-                    }
-                    .disabled(model.localTransformService.isTransforming)
-                    .contextMenu { customActions(style) }
-                    .overlay(alignment: .bottomTrailing) {
-                        Menu { customActions(style) } label: { Glyph(.more) }
-                            .menuStyle(.button)
-                            .buttonStyle(IconButtonStyle())
-                            .menuIndicator(.hidden)
-                            .fixedSize()
-                            .padding(Theme.s1)
-                            .help("Edit or delete “\(style.name)”")
-                            .accessibilityLabel("Actions for \(style.name)")
-                    }
+                    railRow(choice)
                 }
+            }
+            .padding(.leading, Theme.pageGutter - Theme.s3)
+            .padding(.trailing, Theme.s4)
+            .padding(.top, Theme.s5)
+            .padding(.bottom, Theme.s5)
+        }
+        .scrollIndicators(.never)
+    }
+
+    @ViewBuilder
+    private func railRow(_ choice: TransformChoice) -> some View {
+        switch choice {
+        case .builtIn(let action):
+            let selected = selectedStyle == nil && selectedAction == action
+            RailRow(isSelected: selected) {
+                selectedAction = action
+                selectedStyleID = nil
+                selectedStyleCameFromProfile = false
+                clearPreview()
+            } content: { hovering in
+                railLabel(action.rawValue, detail: action.summary, symbol: action.symbol, selected: selected, hovering: hovering)
+            }
+            .help(action.requiresLanguageModel && !model.localTransformService.modelIsAvailable
+                  ? action.description + " Needs the on-device model." : action.description)
+            .disabled(model.localTransformService.isTransforming)
+        case .custom(let style):
+            let selected = selectedStyleID == style.id
+            RailRow(isSelected: selected) {
+                selectedStyleID = style.id
+                selectedStyleCameFromProfile = false
+                clearPreview()
+            } content: { hovering in
+                railLabel(style.name, detail: style.instructions, symbol: "textformat", selected: selected, hovering: hovering)
+                    // Room for the ⋯ button, which sits over the row because a button can't hold a menu.
+                    .padding(.trailing, Theme.s5)
+            }
+            .disabled(model.localTransformService.isTransforming)
+            .contextMenu { customActions(style) }
+            .help(style.instructions)
+            .overlay(alignment: .trailing) {
+                Menu { customActions(style) } label: { Glyph(.more) }
+                    .menuStyle(.button)
+                    .buttonStyle(IconButtonStyle())
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .padding(.trailing, Theme.s1)
+                    .help("Edit or delete “\(style.name)”")
+                    .accessibilityLabel("Actions for \(style.name)")
             }
         }
     }
 
-    /// Edit and Delete for one of your own transforms: the card's ⋯ button and its right-click menu.
+    private func railLabel(_ title: String, detail: String, symbol: String, selected: Bool, hovering: Bool) -> some View {
+        HStack(alignment: .center, spacing: Theme.s3) {
+            SymbolGlyph(symbol, size: Theme.iconL)
+                .hushIconActive(selected)
+                .hushIconHover(hovering)
+                .foregroundStyle(selected ? Theme.signal : Theme.ink3)
+                .frame(width: Theme.iconColumn)
+            VStack(alignment: .leading, spacing: Theme.s0) {
+                Text(title)
+                    .font(.hkCallout.weight(selected ? .medium : .regular))
+                    .foregroundStyle(Theme.ink)
+                Text(detail)
+                    .font(.hkCaption)
+                    .foregroundStyle(selected ? Theme.ink2 : Theme.ink3)
+            }
+            .lineLimit(1)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Edit and Delete for one of your own transforms: the row's ⋯ button and its right-click menu.
     @ViewBuilder
     private func customActions(_ style: WritingStylePreset) -> some View {
         Button("Edit transform…", systemImage: "pencil") {
@@ -366,75 +426,72 @@ struct TransformView: View {
         }
     }
 
-    private var previewCard: some View {
-        PageSection("Preview") {
-            Text(previewLabel ?? (previewAction ?? selectedAction).rawValue)
-                .font(.hkCallout)
-                .foregroundStyle(Theme.ink2)
-        } content: {
-            VStack(alignment: .leading, spacing: 0) {
-                TextEditor(text: $draft)
-                    .font(.hkBody)
-                    .lineSpacing(Theme.leading)
-                    .scrollContentBackground(.hidden)
-                    .frame(minHeight: Theme.editorMedium)
-                    .padding(Theme.s3)
-                    .accessibilityLabel("Transform preview")
-                    .accessibilityHint("Review or edit the transformed text before copying it.")
-                RowDivider()
-                HStack(spacing: Theme.s2) {
-                    if sourceSnapshot != currentText {
-                        Label("Your text changed. Preview again.", icon: .warning)
-                            .font(.hkCaption)
-                            .foregroundStyle(Theme.finishing)
-                    } else if normalizedDraft == normalizedSourceSnapshot {
-                        Label("Same as your text.", icon: .checkCircle)
-                            .font(.hkCaption)
-                            .foregroundStyle(Theme.ink2)
-                    }
-                    Spacer()
-                    CopyButton {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(draft, forType: .string)
-                        statusMessage = "Preview copied."
-                    }
-                    Button("Use this", icon: .check) {
-                        guard model.applyLocalTransform(draft, basedOn: sourceSnapshot) else {
-                            statusMessage = currentText == sourceSnapshot
-                                ? "The transcript could not be updated. Try again."
-                                : "The transcript changed. Create a fresh preview before applying."
-                            return
-                        }
-                        sourceSnapshot = ""
-                        draft = ""
-                        previewAction = nil
-                        previewLabel = nil
-                        statusMessage = "Applied. You can undo it."
-                    }
-                    .buttonStyle(PrimaryButtonStyle())
-                    .disabled(!canApplyPreview)
-                }
-                .padding(.horizontal, Theme.rowPaddingH)
-                .padding(.vertical, Theme.s3)
+    // MARK: Dictator says
+
+    private var result: some View {
+        VStack(alignment: .leading, spacing: Theme.s3) {
+            HStack {
+                Text("Dictator says")
+                    .font(.hkCaption.weight(.medium))
+                    .foregroundStyle(Theme.signal)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: Theme.s2)
+                Text(previewLabel ?? (previewAction ?? selectedAction).rawValue)
+                    .font(.hkMeta)
+                    .foregroundStyle(Theme.ink3)
             }
-            .surface(.tinted)
+            // Large while it is a line or two, then a size for reading.
+            GrowingEditor(text: $draft, font: draft.count < 180 ? .hkTitle1 : .hkReading,
+                          lineSpacing: Theme.readingLeading, minHeight: Theme.editorShort,
+                          label: "Transform preview", hint: "Review or edit the transformed text before copying it.")
+            HStack(spacing: Theme.s2) {
+                Button("Use this version", icon: .check) {
+                    guard model.applyLocalTransform(draft, basedOn: sourceSnapshot) else {
+                        statusMessage = currentText == sourceSnapshot
+                            ? "Your text could not be updated. Try again."
+                            : "Your text changed. Run the transform again first."
+                        return
+                    }
+                    sourceSnapshot = ""
+                    draft = ""
+                    previewAction = nil
+                    previewLabel = nil
+                    statusMessage = "Applied. You can undo it."
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(!canApplyPreview)
+                CopyButton {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(draft, forType: .string)
+                    statusMessage = "Preview copied."
+                }
+                if sourceSnapshot != currentText {
+                    Label("Your text changed. Run it again.", icon: .warning)
+                        .font(.hkCaption)
+                        .foregroundStyle(Theme.finishing)
+                } else if normalizedDraft == normalizedSourceSnapshot {
+                    Label("Same as your text.", icon: .checkCircle)
+                        .font(.hkCaption)
+                        .foregroundStyle(Theme.ink2)
+                }
+            }
         }
+        .padding(.top, Theme.s5)
+        .overlay(alignment: .top) { RowDivider() }
         .transition(.opacity.combined(with: .move(edge: .top)))
     }
 
-    private var undoCard: some View {
-        SettingsGroup {
-            SettingsRow(title: "Undo the last transform", detail: "Puts your previous text back.") {
-                Button("Undo", icon: .undo) {
-                    model.undoLocalTransform()
-                    draft = ""
-                    sourceSnapshot = ""
-                    previewAction = nil
-                    previewLabel = nil
-                    statusMessage = "Previous transcript restored."
-                }
-                .buttonStyle(SecondaryButtonStyle())
+    private var undoRow: some View {
+        SettingsRow(title: "Undo the last transform", detail: "Puts your previous text back.") {
+            Button("Undo", icon: .undo) {
+                model.undoLocalTransform()
+                draft = ""
+                sourceSnapshot = ""
+                previewAction = nil
+                previewLabel = nil
+                statusMessage = "Your previous text is back."
             }
+            .buttonStyle(SecondaryButtonStyle())
         }
     }
 
@@ -444,7 +501,7 @@ struct TransformView: View {
         sourceSnapshot = ""
         previewAction = nil
         previewLabel = nil
-        statusMessage = "The transcript changed. Create a fresh preview before applying."
+        statusMessage = "Your text changed. Run the transform again."
     }
 
     @MainActor
@@ -467,7 +524,7 @@ struct TransformView: View {
             guard selectedAction == action, selectedStyle == style, currentText == source else { return }
             previewAction = style == nil ? action : nil
             previewLabel = style?.name ?? action.rawValue
-            draft = result
+            withAnimation(Theme.gentle) { draft = result }
         } catch {
             sourceSnapshot = ""
             errorMessage = error.localizedDescription

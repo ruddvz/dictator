@@ -15,6 +15,8 @@ private enum PersonalizationSection: String, CaseIterable, Identifiable {
         }
     }
 
+    var title: String { self == .vocabulary ? "Words" : rawValue }
+
     var addTitle: String {
         switch self {
         case .vocabulary: "Add word"
@@ -46,6 +48,7 @@ private struct RemovedEntry: Identifiable {
 
 struct PersonalizationView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.hubWindow) private var window
     @State private var section: PersonalizationSection = .vocabulary
     @State private var searching = false
     @State private var query = ""
@@ -107,40 +110,35 @@ struct PersonalizationView: View {
     }
 
     var body: some View {
-        ScrollView {
-            PageColumn {
-                PageHeader(title: "Vocabulary",
-                           subtitle: "Names, shortcuts and fixes, the way you want them. You have the final word.") {
-                    if section == .vocabulary {
-                        Button("Import…", icon: .download) {
-                            wordListMessage = model.importVocabularyWordList()
-                        }
-                        .buttonStyle(SecondaryButtonStyle())
+        HubPage(.personalization) {
+            StageHeader("Vocabulary",
+                        subtitle: "Names, shortcuts and fixes. You have the final word.") {
+                if section == .vocabulary {
+                    Button("Import…", icon: .download) { wordListMessage = model.importVocabularyWordList() }
+                        .buttonStyle(StageGhostButtonStyle())
                         .help("Add words from a text or CSV file, one per line or separated by commas")
-                        if !vocabulary.isEmpty {
-                            Button("Export…", icon: .share) {
-                                wordListMessage = model.exportVocabularyWordList()
-                            }
-                            .buttonStyle(SecondaryButtonStyle())
+                    if !vocabulary.isEmpty {
+                        Button("Export…", icon: .share) { wordListMessage = model.exportVocabularyWordList() }
+                            .buttonStyle(StageGhostButtonStyle())
                             .help("Save your vocabulary as a text file, one word per line")
-                        }
                     }
-                    Button(section.addTitle, icon: .plus) {
-                        editor = PersonalizationEditorRequest(section: section, snippet: nil, term: nil)
-                    }
-                    .buttonStyle(PrimaryButtonStyle())
                 }
-
-                HStack(alignment: .bottom, spacing: Theme.stackGap) {
-                    UnderlineTabs(selection: $section,
-                                  options: PersonalizationSection.allCases.map { ($0, $0.rawValue) },
-                                  count: { count(for: $0) })
+                Button(section.addTitle, icon: .plus) {
+                    editor = PersonalizationEditorRequest(section: section, snippet: nil, term: nil)
+                }
+                .buttonStyle(StageButtonStyle())
+            }
+        } content: {
+            SheetScroll {
+                UnderlineTabs(selection: $section,
+                              options: PersonalizationSection.allCases.map { ($0, $0.title) },
+                              count: { count(for: $0) })
                     .onChange(of: section) { _, _ in
                         query = ""
+                        searching = false
                         removed = nil
                     }
-                }
-                .overlay(alignment: .topTrailing) { searchControl }
+                    .overlay(alignment: .topTrailing) { searchControl }
 
                 if let removed {
                     UndoBar(message: "“\(removed.name)” deleted", hint: "Put it back",
@@ -210,7 +208,7 @@ struct PersonalizationView: View {
     @ViewBuilder
     private var searchControl: some View {
         if searching || !query.isEmpty {
-            SearchField(prompt: "Search \(section.rawValue.lowercased())", text: $query, autofocus: true) {
+            SearchField(prompt: "Search \(section.title.lowercased())", text: $query, autofocus: true) {
                 withAnimation(Theme.snappy) {
                     query = ""
                     searching = false
@@ -220,28 +218,67 @@ struct PersonalizationView: View {
         } else if count(for: section) > 0 {
             Button("Search", icon: .search) { withAnimation(Theme.snappy) { searching = true } }
                 .buttonStyle(IconButtonStyle())
-                .help("Search \(section.rawValue.lowercased())")
+                .keyboardShortcut("f")
+                .help("Search \(section.title.lowercased())")
         }
     }
 
-    /// One row in any of the three lists. A click opens it for editing; the same two actions show
+    /// One row of snippets or corrections. A click opens it for editing; the same two actions show
     /// on hover, in the right-click menu, and to VoiceOver.
     private func entryRow<Leading: View>(_ name: String, edit: @escaping () -> Void, delete: @escaping () -> Void,
                                          @ViewBuilder leading: () -> Leading) -> some View {
         let remove = { withAnimation(Theme.gentle) { delete() } }
-        return ListRow(leading: leading) {
+        let label = leading()
+        return ListRow {
+            // A real button, so the keyboard reaches it too.
+            Button(action: edit) {
+                label.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Edit")
+            .accessibilityAction(named: "Delete", remove)
+        } actions: {
             rowAction("Edit \(name)", .edit, perform: edit)
             rowAction("Delete \(name)", .trash, perform: remove)
         }
-        .onTapGesture(perform: edit)
         .contextMenu {
             Button("Edit…", systemImage: "pencil", action: edit)
             Button("Delete", systemImage: "trash", role: .destructive, action: remove)
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction(.default, edit)
-        .accessibilityAction(named: "Delete", remove)
+    }
+
+    /// As many columns as there is room for, four at most.
+    private var columnCount: Int {
+        let width = min(Theme.homeWidth, window.width - Theme.sidebarWidth - 2 * Theme.pageGutter)
+        return max(2, min(4, Int((width + Theme.s6) / (Theme.recordColumn + Theme.s6))))
+    }
+
+    private var dictionary: some View {
+        let columns = DictionaryColumns.columns(DictionaryColumns.entries(filteredVocabulary), count: columnCount)
+        return HStack(alignment: .top, spacing: Theme.s6) {
+            ForEach(0..<columnCount, id: \.self) { index in
+                VStack(alignment: .leading, spacing: Theme.s5) {
+                    ForEach(columns.indices.contains(index) ? columns[index] : []) { entry in
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(entry.letter)
+                                .font(.hkDocTitle)
+                                .tracking(-1.3)
+                                .foregroundStyle(Theme.signal)
+                                .accessibilityAddTraits(.isHeader)
+                            RowDivider().padding(.vertical, Theme.s1)
+                            ForEach(entry.words, id: \.self) { word in
+                                DictionaryWord(word: word) {
+                                    editor = PersonalizationEditorRequest(section: .vocabulary, snippet: nil, term: word)
+                                } delete: {
+                                    withAnimation(Theme.gentle) { removeTerm(word) }
+                                }
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+        }
     }
 
     @ViewBuilder
@@ -255,11 +292,7 @@ struct PersonalizationView: View {
                     entryRow(entry.cue, edit: {
                         editor = PersonalizationEditorRequest(section: .snippets, snippet: entry, term: nil)
                     }, delete: { removeSnippet(entry) }) {
-                        HStack(spacing: Theme.s2) {
-                            Text(entry.cue).font(.hkBody.weight(.medium))
-                            Glyph(.arrowRight).hushIconSize(Theme.iconS).foregroundStyle(Theme.ink3)
-                            Text(entry.expansion).font(.hkBody).foregroundStyle(Theme.ink2).lineLimit(1)
-                        }
+                        pair(Text("“\(entry.cue)”"), Text(entry.expansion))
                     }
                 }
             }
@@ -282,15 +315,7 @@ struct PersonalizationView: View {
         } else if filteredVocabulary.isEmpty {
             listEmpty("No matching words", "Try another search.")
         } else {
-            ListGroup {
-                ForEach(filteredVocabulary, id: \.self) { term in
-                    entryRow(term, edit: {
-                        editor = PersonalizationEditorRequest(section: .vocabulary, snippet: nil, term: term)
-                    }, delete: { removeTerm(term) }) {
-                        Text(term).font(.hkBody)
-                    }
-                }
-            }
+            dictionary
         }
     }
 
@@ -305,14 +330,24 @@ struct PersonalizationView: View {
                     entryRow(rule.cue, edit: {
                         editor = PersonalizationEditorRequest(section: .corrections, snippet: rule, term: nil)
                     }, delete: { removeCorrection(rule) }) {
-                        HStack(spacing: Theme.s2) {
-                            Text(rule.cue).font(.hkBody).foregroundStyle(Theme.ink2).strikethrough(color: Theme.ink3)
-                            Glyph(.arrowRight).hushIconSize(Theme.iconS).foregroundStyle(Theme.ink3)
-                            Text(rule.expansion).font(.hkBody.weight(.medium)).lineLimit(1)
-                        }
+                        pair(Text(rule.cue).strikethrough(color: Theme.signal).foregroundStyle(Theme.ink3), Text(rule.expansion))
                     }
                 }
             }
+        }
+    }
+
+    /// What is said, and what is written for it, in two columns down the page.
+    private func pair(_ said: Text, _ written: Text) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.s4) {
+            said
+                .font(.hkRecord)
+                .lineLimit(1)
+                .frame(width: Theme.railWidth, alignment: .leading)
+            Glyph(.arrowRight, size: Theme.iconS).foregroundStyle(Theme.ink3)
+            written
+                .font(.hkRecord)
+                .lineLimit(2)
         }
     }
 
@@ -357,7 +392,6 @@ struct PersonalizationView: View {
         }
         .font(.hkCallout)
         .tint(Theme.ink2)
-        .card()
     }
 
     private var advancedCorrectionEditor: some View {
@@ -383,7 +417,6 @@ struct PersonalizationView: View {
         }
         .font(.hkCallout)
         .tint(Theme.ink2)
-        .card()
     }
 
     private func save(primary: String, secondary: String?, request: PersonalizationEditorRequest) -> String? {
@@ -482,6 +515,41 @@ struct PersonalizationView: View {
         model.dictationCorrectionRules = Self.removing(rule.cue, from: model.dictationCorrectionRules)
         removed = RemovedEntry(name: rule.cue) {
             restore(rule.cue, rule.expansion, section: .corrections)
+        }
+    }
+}
+
+/// A word in the dictionary. A click opens it; the bin on hover and the right-click menu delete it.
+private struct DictionaryWord: View {
+    var word: String
+    var edit: () -> Void
+    var delete: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: Theme.s1) {
+            Button(action: edit) {
+                Text(word)
+                    .font(.hkRecord)
+                    .foregroundStyle(hovering ? Theme.signal : Theme.ink)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, minHeight: Theme.fieldHeight, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(word)
+            .accessibilityHint("Edit")
+            .accessibilityAction(named: "Delete", delete)
+            Button("Delete \(word)", icon: .trash, action: delete)
+                .buttonStyle(IconButtonStyle())
+                .opacity(hovering ? 1 : 0)
+                .accessibilityHidden(true)
+        }
+        .onHover { hovering = $0 }
+        .animation(Theme.fade, value: hovering)
+        .contextMenu {
+            Button("Edit…", systemImage: "pencil", action: edit)
+            Button("Delete", systemImage: "trash", role: .destructive, action: delete)
         }
     }
 }

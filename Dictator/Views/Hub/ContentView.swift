@@ -2,8 +2,8 @@ import AVFoundation
 import Speech
 import SwiftUI
 
-/// The hub: a paper window with the sidebar on the left, a toolbar strip level with the window
-/// controls, and the current page on a raised sheet.
+/// The hub: the window is a stage, with the sidebar and toolbar standing on it and the current
+/// page's words on a sheet of paper laid over it (`HubFrame.swift`).
 struct ContentView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -19,30 +19,25 @@ struct ContentView: View {
 
     var body: some View {
         @Bindable var model = model
-        HStack(spacing: 0) {
-            sidebar
-                .frame(width: collapsed ? Theme.sidebarCollapsedWidth : Theme.sidebarWidth)
-                .clipped()
-            page
-                .background {
-                    // The shadow is the empty sheet's, so nothing that moves on the page redraws it.
-                    RoundedRectangle(cornerRadius: Theme.r1, style: .continuous)
-                        .fill(Theme.sheet)
-                        .shadow(color: Theme.sheetShadow, radius: Theme.s4, y: Theme.s2)
-                }
-                .overlay(RoundedRectangle(cornerRadius: Theme.r1, style: .continuous)
-                    .strokeBorder(LinearGradient(colors: [Theme.cardEdgeLit, Theme.cardEdge],
-                                                 startPoint: .top, endPoint: .bottom),
-                                  lineWidth: Theme.hairlineWidth)
-                    .allowsHitTesting(false))
-                .padding([.trailing, .bottom], Theme.s2)
+        GeometryReader { window in
+            HStack(spacing: 0) {
+                sidebar
+                    .padding(.top, Theme.toolbarHeight)
+                    .frame(width: collapsed ? Theme.sidebarCollapsedWidth : Theme.sidebarWidth)
+                    .clipped()
+                    .foregroundStyle(Theme.stageInk)
+                    .environment(\.colorScheme, .dark)
+                page
+                    .background { HubSheet() }
+                    .padding(.trailing, Theme.s2)
+            }
+            .environment(\.hubWindow, window.size)
         }
-        .padding(.top, Theme.toolbarHeight)
         .overlay(alignment: .top) {
             HubToolbar(collapsed: $collapsed, showsShortcuts: $model.showsShortcuts)
                 .frame(height: Theme.titlebarHeight)
         }
-        .background(LinearGradient(colors: [Theme.paperLit, Theme.paper], startPoint: .top, endPoint: .bottom))
+        .background { HubStage() }
         .background(TrafficLightInset(height: Theme.titlebarHeight))
         .ignoresSafeArea()
         .foregroundStyle(Theme.ink)
@@ -128,7 +123,7 @@ struct ContentView: View {
             Button {
                 withAnimation(Theme.snappy) { showsLab.toggle() }
             } label: {
-                Rectangle().fill(Theme.hairline)
+                Rectangle().fill(Theme.stageRule)
                     .frame(width: Theme.iconColumn, height: Theme.hairlineWidth)
                     .frame(maxWidth: .infinity, minHeight: Theme.chipHeight)
                     .contentShape(Rectangle())
@@ -145,7 +140,7 @@ struct ContentView: View {
                 HStack(spacing: Theme.s1) {
                     SectionLabel(title: "Silent Lab")
                     Glyph(.chevronRight, size: Theme.iconXS)
-                        .foregroundStyle(Theme.ink3)
+                        .foregroundStyle(Theme.stageInk2)
                         .rotationEffect(.degrees(labIsOpen ? 90 : 0))
                     Spacer()
                     if model.motion.isConnected {
@@ -185,10 +180,10 @@ struct ContentView: View {
                 case .transforms: TransformView()
                 case .files: FileTranscriptionView()
                 case .meetings: MeetingNotesView()
-                case .setup: SetupView()
-                case .train: TrainView()
-                case .evaluate: EvaluateView()
-                case .use: UseView()
+                case .setup: SetupView().onPaper()
+                case .train: TrainView().onPaper()
+                case .evaluate: EvaluateView().onPaper()
+                case .use: UseView().onPaper()
                 case .personalization: PersonalizationView()
                 case .style: StyleView()
                 case .insights: InsightsView()
@@ -205,11 +200,18 @@ struct ContentView: View {
                     .padding(.horizontal, Theme.s3)
                     .frame(height: Theme.chipHeight)
                     .background(Theme.well, in: Capsule())
-                    .padding(Theme.s4)
+                    .padding(.top, Theme.toolbarHeight + Theme.s4)
+                    .padding(.trailing, Theme.s4)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: Theme.r1, style: .continuous))
         .animation(reduceMotion ? nil : Theme.snappy, value: model.screen)
+    }
+}
+
+private extension View {
+    /// A lab page: everything on it, the title too, is on the sheet, which starts at the toolbar.
+    func onPaper() -> some View {
+        clipShape(SheetShape()).padding(.top, Theme.toolbarHeight)
     }
 }
 
@@ -241,7 +243,7 @@ private struct BrandLockup: View {
 
     var body: some View {
         HStack(spacing: Theme.s2) {
-            DictatorMark(height: Theme.brandMark, live: live)
+            DictatorMark(height: Theme.brandMark, live: live, cursor: Theme.stageInk, voice: Theme.heroGlow)
                 .frame(width: Theme.iconXL, height: Theme.iconXL)
             if !collapsed {
                 // The wordmark in the app's serif voice, like the page titles.
@@ -276,9 +278,9 @@ enum AppearancePreference: String, CaseIterable, Identifiable {
     }
 }
 
-/// Sidebar navigation row. The selected row is a lifted card that slides from row to row, its glyph fills
-/// in sage and makes its gesture once, hovering plays the gesture, and collapsed rows keep only
-/// the glyph (with the title as a tooltip).
+/// Sidebar navigation row. A lit text cursor stands beside the page you are on and slides from row
+/// to row; the glyph fills and makes its gesture once, hovering plays the gesture, and collapsed
+/// rows keep only the glyph (with the title as a tooltip).
 private struct SidebarRow: View {
     @Environment(AppModel.self) private var model
     var screen: AppModel.Screen
@@ -308,31 +310,32 @@ private struct SidebarItem: View {
         Button(action: action) {
             HStack(spacing: Theme.s3) {
                 Glyph(icon, size: Theme.iconL)
-                    .foregroundStyle(isSelected ? Theme.signal : hovering ? Theme.ink : Theme.ink2)
                     .frame(width: Theme.iconColumn)
                 if !collapsed {
                     Text(title)
                         .font(.hkNav.weight(isSelected ? .medium : .regular))
-                        .foregroundStyle(Theme.ink)
                         .lineLimit(1)
                         .fixedSize()
                         .transition(.opacity)
                     Spacer(minLength: 0)
                 }
             }
+            .foregroundStyle(isSelected || hovering ? Theme.stageInk : Theme.stageInk2)
             .hushIconHover(hovering)
             .hushIconActive(isSelected)
             .padding(.horizontal, collapsed ? 0 : Theme.s3)
             .frame(maxWidth: .infinity, alignment: collapsed ? .center : .leading)
             .frame(height: Theme.sidebarRow)
             .background {
-                if isSelected, let selection {
-                    LiftedShape(radius: Theme.controlRadius, isControl: true)
-                        .matchedGeometryEffect(id: "selection", in: selection)
-                } else if hovering {
+                if hovering, !isSelected {
                     RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous)
-                        .fill(Theme.hover)
+                        .fill(Theme.stageHover)
                         .transition(.opacity)
+                }
+            }
+            .overlay(alignment: .leading) {
+                if isSelected, let selection {
+                    CursorBar().matchedGeometryEffect(id: "selection", in: selection)
                 }
             }
             .contentShape(Rectangle())
@@ -393,13 +396,13 @@ private struct SetupChecklist: View {
                         Spacer()
                         Text("\(completed) of \(steps.count)")
                             .font(.hkMeta.weight(.medium).monospacedDigit())
-                            .foregroundStyle(Theme.ink3)
+                            .foregroundStyle(Theme.stageInk2)
                             .contentTransition(.numericText(value: Double(completed)))
                     }
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(Theme.hairline)
-                            Capsule().fill(Theme.signal)
+                            Capsule().fill(Theme.stageRule)
+                            Capsule().fill(Theme.heroGlow)
                                 .frame(width: geo.size.width * CGFloat(completed) / CGFloat(steps.count))
                         }
                     }
@@ -428,14 +431,16 @@ private struct SetupChecklist: View {
                             Text("Take the 60-second tour")
                         }
                         .font(.hkMeta.weight(.medium))
-                        .foregroundStyle(Theme.ink2)
+                        .foregroundStyle(Theme.stageInk2)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .padding(.top, Theme.s0)
                 }
                 .padding(Theme.s3)
-                .surface(.lifted)
+                .background(Theme.stageHover, in: RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous)
+                    .strokeBorder(Theme.stageRule, lineWidth: Theme.hairlineWidth))
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
         }
@@ -483,7 +488,7 @@ private struct ChecklistStep: View {
             HStack(spacing: Theme.s2) {
                 ZStack {
                     Circle()
-                        .strokeBorder(isDone ? Theme.signal : hovering ? Theme.ink2 : Theme.ink3, lineWidth: Theme.selectedStroke)
+                        .strokeBorder(isDone ? Theme.signal : hovering ? Theme.stageInk : Theme.stageInk2, lineWidth: Theme.selectedStroke)
                     Circle().fill(Theme.signal).scaleEffect(isDone ? 1 : 0.2).opacity(isDone ? 1 : 0)
                     CheckStroke()
                         .trim(from: 0, to: isDone ? 1 : 0)
@@ -493,12 +498,12 @@ private struct ChecklistStep: View {
                 .frame(width: Theme.iconM, height: Theme.iconM)
                 Text(title)
                     .font(.hkCaption)
-                    .foregroundStyle(isDone ? Theme.ink3 : Theme.ink)
-                    .strikethrough(isDone, color: Theme.ink3)
+                    .foregroundStyle(isDone ? Theme.stageInk2 : Theme.stageInk)
+                    .strikethrough(isDone, color: Theme.stageInk2)
                 Spacer(minLength: 0)
                 if !isDone {
                     Glyph(.chevronRight, size: Theme.iconXS)
-                        .foregroundStyle(Theme.ink3)
+                        .foregroundStyle(Theme.stageInk2)
                         .opacity(hovering ? 1 : 0)
                         .offset(x: hovering ? 0 : -Theme.s1)
                 }

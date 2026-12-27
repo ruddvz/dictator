@@ -6,6 +6,7 @@ import SwiftUI
 /// isn't here gets its initial, and a dictation kept in Dictator gets the microphone.
 struct AppTile: View {
     var appName: String?
+    var size: CGFloat = Theme.iconTile
 
     private var name: String? {
         let trimmed = appName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -19,18 +20,18 @@ struct AppTile: View {
                 Image(nsImage: icon).resizable().scaledToFit()
             } else {
                 ZStack {
-                    RoundedRectangle(cornerRadius: Theme.r3, style: .continuous).fill(Theme.signalSoft)
+                    RoundedRectangle(cornerRadius: size / 4, style: .continuous).fill(Theme.signalSoft)
                     if let initial = name?.first {
-                        Text(String(initial).uppercased()).font(.hkDisplayS)
+                        Text(String(initial).uppercased()).font(.display(size * 0.56))
                     } else {
-                        Glyph(.mic, size: Theme.iconM)
+                        Glyph(.mic, size: size / 2)
                     }
                 }
                 .foregroundStyle(Theme.signal)
                 .padding(Theme.s0)
             }
         }
-        .frame(width: Theme.iconTile, height: Theme.iconTile)
+        .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
 }

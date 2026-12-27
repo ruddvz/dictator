@@ -26,7 +26,7 @@ final class MotionSnapshotTests: XCTestCase {
                     Button("Dictate") {}.buttonStyle(StageButtonStyle())
                 }
                 .padding(Theme.stagePadding)
-                .frame(width: size.width - 40, height: Theme.homeStageHeight, alignment: .leading)
+                .frame(width: size.width - 40, height: Theme.bandHome, alignment: .leading)
                 .stage { SilkView(pattern: .home, energy: SilkView.energy(level: state.level), isWorking: state.isWorking) }
                 .frame(width: size.width, height: size.height)
                 .background(Theme.sheet)

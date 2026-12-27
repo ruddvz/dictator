@@ -28,6 +28,7 @@ struct DictatorApp: App {
                 .frame(minWidth: 980, minHeight: 680)
         }
         .windowStyle(.hiddenTitleBar)
+        .defaultSize(Theme.windowSize)
         .windowResizability(.contentMinSize)
         .commands {
             HubCommands(model: appDelegate.model)

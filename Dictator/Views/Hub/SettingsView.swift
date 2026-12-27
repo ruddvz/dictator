@@ -3,8 +3,8 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Settings, laid out like Wispr Flow's: a section list on the left and grouped rows
-/// (label, one-line description, right-aligned control) on the right.
+/// Settings: search on the stage, a section list down the left of the sheet, and rows (label,
+/// one-line description, control at the right) straight on the paper beside it.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage("settingsSection") private var section: Section = .dictation
@@ -44,17 +44,19 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        // The title and section nav stay put; only the section's content scrolls, so the nav is
-        // always in reach.
-        PageColumn {
-            PageHeader(title: "Settings") {
-                SearchField(prompt: "Search settings", text: $query, onClose: query.isEmpty ? nil : { query = "" })
+        HubPage(.settings) {
+            StageHeader("Settings", subtitle: "How Dictator listens, writes and looks. Everything stays on this Mac.") {
+                SearchField(prompt: "Search settings", text: $query, onClose: query.isEmpty ? nil : { query = "" },
+                            isOnStage: true)
                     .onSubmit { if let first = SettingsIndex.matches(query).first { open(first) } }
             }
-
-            HStack(alignment: .top, spacing: Theme.s6) {
+        } content: {
+            // The section list stays put; only the section's content scrolls, so the list is always in reach.
+            HStack(alignment: .top, spacing: 0) {
                 SettingsNav(section: $section) { query = "" }
                     .frame(width: Theme.settingsNavWidth)
+                    .padding(.top, Theme.sheetTop)
+                    .padding(.trailing, Theme.splitGap - Theme.pageGutter)
                 ScrollView {
                     VStack(alignment: .leading, spacing: Theme.s6) {
                         if isSearching {
@@ -73,8 +75,10 @@ struct SettingsView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.bottom, Theme.pageBottom)
-                    .shadowRoomInside()
+                    // Room inside the scroll view, so hover fills and shadows aren't cut at its sides.
+                    .padding(.horizontal, Theme.pageGutter)
+                    .padding(.top, Theme.sheetTop - Theme.s1)
+                    .padding(.bottom, Theme.s7)
                     .id(isSearching ? "search" : section.rawValue)
                     // The old section leaves almost at once, so two forms never overlap mid-fade;
                     // the new one settles in from just below.
@@ -83,12 +87,12 @@ struct SettingsView: View {
                         removal: .opacity.animation(.easeOut(duration: Motion.exit))))
                 }
                 .scrollIndicators(.automatic)
-                .shadowRoomOutside()
             }
+            .padding(.leading, Theme.pageGutter)
+            .frame(maxWidth: Theme.homeWidth + 2 * Theme.pageGutter)
             .animation(Theme.snappy, value: section)
             .animation(Theme.snappy, value: isSearching)
         }
-        .frame(maxHeight: .infinity, alignment: .top)
     }
 
     private var isSearching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -114,31 +118,22 @@ private struct SettingsNav: View {
                     withAnimation(Theme.snappy) { section = item }
                     onChoose()
                 } label: {
-                    HStack(spacing: Theme.s3) {
-                        Glyph(item.icon, size: Theme.iconL)
-                            .frame(width: Theme.iconColumn)
-                            .foregroundStyle(selected ? Theme.signal : hovered == item ? Theme.ink : Theme.ink2)
-                            .hushIconActive(selected)
-                            .hushIconHover(hovered == item)
-                        Text(item.title)
-                            .font(.hkNav.weight(selected ? .medium : .regular))
-                            .foregroundStyle(Theme.ink)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, Theme.s3)
-                    .frame(height: Theme.sidebarRow)
-                    .background {
-                        if selected {
-                            LiftedShape(radius: Theme.controlRadius, isControl: true)
-                                .matchedGeometryEffect(id: "selection", in: selection)
-                        } else if hovered == item {
-                            RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous)
-                                .fill(Theme.hover)
+                    Text(item.title)
+                        .font(.hkNav.weight(selected ? .medium : .regular))
+                        .foregroundStyle(selected || hovered == item ? Theme.ink : Theme.ink2)
+                        .frame(maxWidth: .infinity, minHeight: Theme.sidebarRow, alignment: .leading)
+                        .overlay(alignment: .leading) {
+                            if selected {
+                                // It hangs in the margin, so the names keep the page's edge.
+                                CursorBar(isLit: false)
+                                    .matchedGeometryEffect(id: "selection", in: selection)
+                                    .offset(x: -Theme.s4)
+                            }
                         }
-                    }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
+                .accessibilityAddTraits(selected ? .isSelected : [])
                 .onHover { hovered = $0 ? item : (hovered == item ? nil : hovered) }
             }
         }

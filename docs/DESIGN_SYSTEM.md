@@ -1,16 +1,34 @@
 # Dictator design system
 
-_Silk (2026-12-27), on the Fog & sage palette. Layout measured against Wispr Flow 1.6 on 2026-11-01. Source of truth: `Dictator/Views/Theme/Theme.swift`, and `Stage.swift`, `SilkPattern.swift` and `Components.swift` in `Dictator/Views/Components`._
+_Silk (2026-12-27), on the Fog & sage palette. Source of truth: `Dictator/Views/Theme/Theme.swift`, `Dictator/Views/Hub/HubFrame.swift`, and `Stage.swift`, `SilkPattern.swift` and `Components.swift` in `Dictator/Views/Components`._
 
 The codes follow the dimensional-drawing convention (S spacing, R radius, H/I sizes, W width) so a spec sheet of any component can reference them directly. Values are points.
 
 ## The idea
 
-**Your voice lives on a dark stage. Your words live on lit paper.**
+**Your voice lives on a dark stage. Your words are written on one sheet of paper.**
 
-- **Stage:** a dark, lit panel with the silk behind it. It is for the one thing on a page that listens, or for its headline figure: Home's "Hold fn and talk.", the Files drop zone, the meeting recorder, the word count in Insights. One per page, never two.
-- **Card:** everything else. White (or a step lighter in dark mode), standing off the page with a soft shadow and a lit top edge.
-- **Silk:** threads that fold over one another. It drifts at rest, opens and lights with your voice, and carries a running light while Dictator works. Behind the other pages' titles the same threads appear in sage, still, and dissolve into the page.
+- **Stage:** the window itself. Green dark, lit from the top right, with one silk running across the whole top, sidebar included. It answers your voice on every page.
+- **Band:** the top of the window, where what you do stands on the stage: Home's line, the word count, the drop zone, the meeting clock, or a page title with its actions.
+- **Sheet:** a single sheet of paper laid over the rest, where what you said is written. It belongs to the window, not to a page, so moving between pages slides its edge up or down.
+- **Written, not boxed:** words on the sheet are separated by space and hairlines. Lists, figures and settings are flat rows. A card is only for something you pick up or pick from: a pill style, a sheet's own controls, an empty state's tile.
+- **Silk:** threads that fold over one another. It drifts at rest, opens and lights with your voice, and carries a running light while Dictator works.
+
+### The bands
+
+`HubBand.height(for:isRecording:windowHeight:)` says how far down the sheet starts. A band never takes more than `bandShare` (42 %) of a short window.
+
+| Token | Value | Pages |
+| --- | --- | --- |
+| `bandShort` | 168 | Style, Transforms, Vocabulary, Settings, Meeting notes at rest |
+| `bandRecording` | 232 | Meeting notes while recording |
+| `bandInsights` | 300 | Insights |
+| `bandHome` | 322 | Home |
+| `bandFiles` | 330 | Files |
+
+A page is `HubPage(.style) { header on the stage } content: { words on the sheet }`. The header is `StageHeader` (title, one plain subtitle of two lines at most, actions at the right) unless the page has a figure or a line of its own. The content is `SheetScroll`, or a rail (`railWidth` 270) and a `SheetScroll` with a `ColumnRule` between them and `fillsWidth: true`. The first run uses the same frame, small.
+
+**Narrow windows.** `\.hubWindow` is the window's size. Under `narrowWindow` (1140) Home's figures fold from a column into a row, Insights' four figures become two by two, and lines that only repeat something give way. The smallest window is 980 × 680, and every page must be complete in it.
 
 ## Why this exists
 
@@ -24,7 +42,7 @@ A 4-pt grid. Views use the role tokens below the steps, so a page can't pick its
 | --- | --- | --- | --- |
 | S0 | `Theme.s0` | 2 | hairline-thin nudges: row label ↔ detail, icon-button clusters |
 | S1 | `Theme.s1` | 4 | icon ↔ label in tight chips, small offsets |
-| S2 | `Theme.s2` | 8 | sheet inset from window, control gaps |
+| S2 | `Theme.s2` | 8 | control gaps |
 | S3 | `Theme.s3` | 12 | section title → content, items in a stack, chip padding |
 | S4 | `Theme.s4` | 16 | card padding, row padding, grid gutter |
 | S5 | `Theme.s5` | 24 | between sections on a page, roomy card padding |
@@ -34,9 +52,10 @@ A 4-pt grid. Views use the role tokens below the steps, so a page can't pick its
 
 | Role token | Value | Use |
 | --- | --- | --- |
-| `pageGutter` | 40 | page column inset from the sheet's sides (`pageLayout`) |
-| `pageTop` / `stageTop` / `pageBottom` | 40 / S5 / S6 | sheet top → page title; sheet top → a stage that opens the page; below the last section |
-| `stagePadding` | 36 | words on a stage ↔ its edge |
+| `pageGutter` | 40 | the words' inset from the sheet's sides, on the stage and on the sheet |
+| `sheetTop` / `bandFoot` | 34 / 30 | sheet top → its first line; the band's words ↔ the sheet's edge |
+| `pageTop` / `pageBottom` | 40 / S6 | the Silent Lab, whose titles are still on paper |
+| `stagePadding` | 36 | words on a stage panel ↔ its edge |
 | `shadowRoom` | S3 | space a scroll view leaves its cards' shadows (`shadowRoomInside` / `shadowRoomOutside`) |
 | `headerGap` | S6 | page header → first section (owned by `PageHeader`) |
 | `sectionGap` | S5 | between sections (owned by `PageColumn`) |
@@ -54,7 +73,8 @@ A 4-pt grid. Views use the role tokens below the steps, so a page can't pick its
 
 | Code | Token | Value | Use |
 | --- | --- | --- | --- |
-| R1 | `Theme.r1` | 18 | page sheet and stages |
+| R0 | `Theme.sheetRadius` | 20 | the sheet's two top corners |
+| R1 | `Theme.r1` | 18 | stage panels, the drop zone |
 | R2 | `Theme.r2` | 14 | cards, lists, option cards |
 | R3 | `Theme.r3` | 8 | rows inside cards, sidebar rows, icon buttons, bars |
 | R4 | `Theme.r4` | 4 | small marks and pill key caps |
@@ -68,7 +88,7 @@ Nested corners are concentric: `Theme.inner(outer, padding:)` gives `outer − p
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `hairlineWidth` | 1 | borders, dividers (`RowDivider`, `SectionRule`) |
+| `hairlineWidth` | 1 | borders, dividers (`RowDivider`, `ColumnRule`) |
 | `selectedStroke` | 1.5 | selected cards, focused fields, drop zone |
 | `ruleWidth` | 2 | tab underline, quote rule, accent bars |
 | `dash` | [6, 4] | suggestion chips |
@@ -86,13 +106,13 @@ Nested corners are concentric: `Theme.inner(outer, padding:)` gives `outer − p
 | H6 | `Theme.listRow` | 52 | minimum list row |
 | H7 | `Theme.rowMinHeight` | 64 | settings row: label + description + control |
 | H8 | `Theme.optionCardHeight` | 136 | `SelectableCard` minimum |
-| | `editorShort` / `editorMedium` / `editorTall` | 72 / 140 / 220 | inline editors' minimum heights |
-| | `editorShortMax` / `editorTallMax` | 120 / 260 | where editors stop growing |
-| | `progressHeight` / `dot` / `shareBar` | 4 / 8 / 8 | thin progress tracks / status dots / bars in a chart of shares |
-| | `homeStageHeight` / `fileStageHeight` / `recorderHeight` | 272 / 248 / 92 | Home's stage above its figures / the drop zone / the words on the meeting recorder |
+| | `editorShort` / `editorTall` | 72 / 220 | inline editors' minimum heights |
+| | `editorShortMax` | 120 | where an instruction field stops growing |
+| | `progressHeight` / `dot` / `shareBar` | 4 / 8 / 20 | thin progress tracks / status dots / the bar that splits your words by app |
+| | `silkHeight` / `yearHeight` / `cursorBar` | 330 / 176 / 3 × 20 | the silk across the window / the year as one voice / the cursor beside where you are |
 | | `onboardingSize` / `onboardingStageHeight` | 640 × 664 / 196 | the setup tour and the stage it opens with |
-| | `headline` / `headlineHeight` | 58 / 70 | Home's line and its slot |
-| | `washHeight` / `notesMinHeight` | 260 / 280 | the silk behind a page title / notes list and editor |
+| | `headline` | 78 | Home's line; it steps down to fit |
+| | `washHeight` | 260 | the silk behind a Silent Lab title |
 | I1 | `Theme.iconXS` | 12 | chevrons, tiny checks |
 | I2 | `Theme.iconS` | 14 | chips, meta lines, arrows |
 | I3 | `Theme.iconM` | 16 | buttons, inline glyphs, the selected check |
@@ -101,10 +121,11 @@ Nested corners are concentric: `Theme.inner(outer, padding:)` gives `outer − p
 | | `Theme.brandMark` | 22 | the mark beside the wordmark, in an `iconXL` slot |
 | | `iconColumn` / `iconTile` | 20 / 32 | fixed glyph slot so labels line up / notice tile, a history row's app icon |
 | W | `Theme.pageWidth` | 1040 | shared page column maximum, with 40 pt gutters (see `pageLayout`) |
-| WH | `Theme.homeWidth` | 1040 | Home, Insights, Train, Meeting notes |
-| WC | `Theme.sideColumn` | 280 | side list beside a home-width column (notes, Train words) |
+| WH | `Theme.homeWidth` | 1040 | every hub page |
+| WC | `Theme.railWidth` / `recordColumn` / `timeMargin` | 270 / 190 / 62 | a list down the sheet's left side / Home's figures / times hung in the margin |
+| | `sideColumn` | 280 | the Lab's side card |
 | WS | `Theme.sidebarWidth` | 216 | fixed sidebar (68 collapsed) |
-| WN | `Theme.settingsNavWidth` | 176 | settings section nav |
+| WN | `Theme.settingsNavWidth` | 160 | settings section list |
 | WM | `Theme.menuWidth` / `menuWidthCompact` | 196 / 160 | menus in settings rows / menus sharing a line |
 | WB | `Theme.buttonMinWidth` | 96 | trailing buttons in a settings column |
 | WD | `Theme.detailWidth` | 440 | settings-row label + detail column |
@@ -114,29 +135,7 @@ Nested corners are concentric: `Theme.inner(outer, padding:)` gives `outer − p
 | WP | `Theme.popoverWidth` | 320 | toolbar popovers |
 | | `searchWidth` / `timeColumn` / `valueWidth` / `meterWidth` | 180 / 80 / 48 / 120 | search text, the time beside a cancelled dictation, numeric readouts, level meters |
 
-`pageLayout` centres a 1040 frame and anchors each page's column to its left edge, so a page title sits at the same x on every screen. Narrower pages end earlier on the right instead of shifting left and right.
-
-## Wispr Flow measurements
-
-Measured from Wispr Flow 1.6 (Electron) in a 1350 × 850 pt window with background accessibility frames and 1.5× zooms. Values are points. Only structure and spacing are matched; Dictator keeps its own palette, type face, native SF Symbols, stage and silk. Where the Silk design departs from the measurement, this column says what Dictator does now.
-
-| Element | Wispr Flow | Dictator |
-| --- | --- | --- |
-| Sidebar | 216 wide; rows 192 × 36 at x 12, 40 pitch; icon 18; label ~15.5 regular | 216; rows 36, 4 gap; icon 16 regular; label 15 regular, semibold when selected |
-| Content sheet | Inset 8 from window edge, radius ~16, starts below a 45 pt toolbar strip | Inset 8, `r1` 18 |
-| Page column | Shared 1040 maximum across every page, with narrower reading measures inside prose | `pageWidth` and `homeWidth` 1040 |
-| Page title | 28 semibold sans; ~48 below the sheet top; actions right-aligned on the same line | `hkPageTitle` 42 serif, `pageTop` 40 below the sheet top; `PageHeader` centres trailing actions on the title line; first section `headerGap` 32 below |
-| Buttons | 36 high, radius ~10, 16 horizontal padding, 15–16 medium; primary filled dark, secondary neutral fill | 36, `controlRadius` 10, 16 padding, `hkControl` 15 medium; primary sage lit from above, secondary a lifted `card`, destructive red text; on a stage one cream `StageButtonStyle`, 40 high |
-| Tabs | Text tabs 16, 2 pt underline under the selected one, hairline under the bar | `UnderlineTabs` 15, 2 pt ink underline (matched geometry) |
-| Hero banner | ~895 × 208 dark card, radius 16, blurred photo, 32 serif title, white Start now button | `stage`: see below. Home's is as wide as the page, 272 high plus the figures along its foot |
-| Lists | Outlined container, radius 12, 1 pt hairline, rows 52–53, text 16, 16 padding | `ListGroup` / `ListRow` on a lifted card, `r2` 14, rows ≥ 52, `hkBody` 16, 16 padding, hover fill + actions |
-| History row | Time column 82 + 16 gap, time 14 gray, text 16 on 20 line | `AppTile` 32 + 16 gap; text 16, `leading` 3; time right-aligned, `hkCaption` 13 `ink3`; `rowPaddingV` 16 |
-| Stats card | 248 wide, 24 padding, numbers 28, labels 16 | Home: figures along the stage's foot, `hkFigureStrip` 27; Insights: the words on a stage in `hkFigureHero` 84, four cards with `hkFigureXL` 36 |
-| Settings | Modal: 208 nav (caps section headers 11, rows 36) + content; serif 26 title; grouped filled card radius 12, 20 side padding; rows ~88 for two lines; label 16 medium, description 15 gray; controls 164 × 36 right-aligned | In-page: 176 nav + content; `SettingsGroup` (lifted card, `r2`, `s4` 16 side padding; detail column capped at `Theme.detailWidth` 440), `SettingsRow` (`hkRowTitle` 16 medium, `hkCallout` 15, control right), `MenuPicker` 196 × 36, `RowToggle` |
-| Transform cards | 3-column grid, ~210 × 165, shortcut chip, 16 semibold title, 14 gray description, dashed "Create your own" | `SelectableCard` in a 3-column `CardGrid` (equal row heights, `gridGap` 16), min `optionCardHeight` 136, glyph + `hkCardTitle`, `hkCaption`; "New transform" lives in the header |
-| Toolbar icons | 28 × 28 | `ToolbarButtonStyle` 28 × 28; in-page `IconButtonStyle` 32 × 32 (= `fieldHeight`, level with search fields) |
-| Row hover | Fill plus trailing actions (play, copy, more) appear on hover | `ListRow`: `well` fill, actions fade and slide in 6 pt |
-| Idle dictation bar | ~40 × 8 capsule centered ~20 above the screen bottom | 46 × 13 sage-on-dark capsule |
+The stage's words and the sheet's words share one 1040 column, so a page title and the first line under it start at the same x. Pages with a rail pass `fillsWidth: true` and start at the sheet's edge instead.
 
 ## Color
 
@@ -144,11 +143,13 @@ Each color has a light and dark value (`Theme.dynamic`). Light is the default; S
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `paper` / `paperLit` | #EBEFEC / #F1F3F1 | #0F1311 / #121614 | window and sidebar, a gradient from `paperLit` at the top |
-| `sheet` | #F8FAF8 | #171C1A | the page |
+| `paper` | #EBEFEC | #0F1311 | under the Silent Lab and popovers |
+| `windowHigh` / `windowMid` / `windowLow` / `windowDeep` | #33574A / #1F322A / #131C18 / #0E1512 | #27463A / #16241E / #0C1210 / #090E0C | the window's light, from the top right outward (`StageLight`) |
+| `sheetEdge` / `sheetShadow` | white at 55 % / #040A07 at 55 % | #E9EEEB at 13 % / same | the sheet's lit top edge / its shadow up onto the stage |
+| `sheet` | #F8FAF8 | #171C1A | the sheet |
 | `card` | #FFFFFF | #1F2523 | lifted off the page: lists, groups, controls, fields |
 | `well` | #F2F4F2 | #252C29 | pressed into a card or the page |
-| `liftNear` / `liftFar` / `sheetShadow` | #18201C at 5 / 8 / 10 % | black at 25 / 32 / 35 % | shadows (`LiftedShape` draws the first two) |
+| `liftNear` / `liftFar` | #18201C at 5 / 8 % | black at 25 / 32 % | a card's two shadows (`LiftedShape`) |
 | `cardEdge` / `cardEdgeLit` | #18201C at 9 / 5 % | #E9EEEB at 6 / 13 % | a card's edge, bottom / top |
 | `selection` | #E0E7E2 | #26302B | selected row in the Silent Lab |
 | `hover` | #E7ECE8 | #1E2522 | hover fills |
@@ -157,7 +158,8 @@ Each color has a light and dark value (`Theme.dynamic`). Light is the default; S
 | `signal` | #456F5C | #7FB39C | the one accent: primary buttons, live mic, progress |
 | `signalSoft` | #E3ECE7 | #22322B | tinted fills (active capture, selected cards) |
 | `stageHigh` / `stageMid` / `stageLow` | #2C4338 / #1B2722 / #121916 | same | a stage's light, from its brightest point outward |
-| `stageInk` / `stageInk2` / `stageAlert` | #F1F4F2 / #B2BFB8 / #F0B2AA | same | text on a stage, at least 4.5:1 on `stageHigh` |
+| `stageInk` / `stageInk2` / `stageAlert` | #F1F4F2 / #B9C7C0 / #F0B2AA | same | text on the stage, at least 4.5:1 on its brightest point |
+| `stageHover` / `stageGhost` / `stageCursor` | `stageInk` at 7 / 10 % / #E9F6EF | same | a sidebar row under the pointer / the second button and fields on the stage / the lit cursor |
 | `creamHigh` / `creamLow` / `creamInk` / `creamEdge` | #FBFDFB / #E1EAE5 / #1B2722 / #8FAA9C | same | the button and the raised keys on a stage |
 | `pillFill` / `pillEdge` | `stageMid` → `stageLow` / `stageInk` 24 % → 9 % | same | the pill's hints and cards: a piece of the stage over other apps |
 | `pillHigh` / `pillLow` | #24362E / #101714 | same | the pill's own body, a shade livelier than its cards |
@@ -167,7 +169,6 @@ Each color has a light and dark value (`Theme.dynamic`). Light is the default; S
 | `silkPale` | #D6ECE0 | same | the brightest silk threads |
 | `washGlow` | #7FB39C at 26 % | at 14 % | the light behind a page title |
 | `heroBase` | #18201C | #0E1311 | the floating pill |
-| `heroInk` | #F1F4F2 | #E9EEEB | text on the pill |
 | `heroGlow` | #7FB39C | #7FB39C | sage lit for a dark surface: silk threads, a stage's status dot, the voice's bloom |
 | `heroMist` | #8FA7B4 | #7F97A4 | fog-coloured silk threads only; never an accent |
 | `keycap` / `keycapEdge` | #DDE7E1 / #9DB5A8 | #2A3A33 / #4C6A5C | shortcut keys |
@@ -182,17 +183,22 @@ New York (`Font.display`, the system serif) at a regular weight for titles and f
 
 | Token | Face / size / weight | Use |
 | --- | --- | --- |
-| `hkFigureHero` | serif 84 | the one figure on a stage (Insights) |
-| `hkClock` | serif 60 | the meeting clock |
-| `hkPageTitle` | serif 42 | page titles |
-| `hkStageTitle` | serif 38 | a stage's line: "Drop a recording here" |
-| `hkFigureXL` | serif 36 | the figure on a metric card (Insights) |
-| `hkTitle1` | serif 30 | onboarding steps, a meeting's title, the word being trained |
+| `hkFigureHero` | serif 128 | the one figure on the stage (Insights) |
+| `hkClock` | serif 92 | the meeting clock |
+| `hkStageLine` | serif 68 | "Drop a recording." |
+| `hkPageTitle` | serif 50 | page titles |
+| `hkDocTitle` | serif 46 | a meeting's title, a dictionary letter |
+| `hkFigureXL` | serif 44 | a figure in a row of figures |
+| `hkProof` | serif 42 | the sentence Style marks up |
+| `hkStageTitle` | serif 38 | the nameplate in About |
+| `hkTitle1` | serif 30 | onboarding steps, the word being trained |
 | `hkFigureM` | serif 28 | stat figures beside a label |
 | `hkSheetTitle` | serif 26 | sheet titles, hero metrics |
-| `hkFigureStrip` | serif 27 | the figures along Home's stage |
+| `hkFigureStrip` | serif 34 | the figures beside Home's record |
 | `hkDisplayBand` | serif 24 | section titles (`SectionTitle`), banner titles |
 | `hkTitle2` | serif 22 | card titles, large values |
+| `hkReading` | serif 22 | a summary, a rewritten sentence |
+| `hkRecord` | serif 20 | what you said, wherever it is on the record |
 | `hkCardTitle` | serif 20 | option cards, empty states, the wordmark (medium) |
 | `hkDisplayS` | serif 18 | small serif values |
 | `hkQuote` | serif 16 | quoted samples |
@@ -200,7 +206,6 @@ New York (`Font.display`, the system serif) at a regular weight for titles and f
 | `hkHeadline` | 16 semibold | emphasised row titles |
 | `hkRowTitle` | 16 medium | settings and list row labels |
 | `hkBody` | 16 | reading text, list rows, editors |
-| `hkTranscript` | 17 | the live transcript |
 | `hkCallout` | 15 | row descriptions, subtitles |
 | `hkControl` | 15 medium | buttons, menus |
 | `hkNav` | 15 | sidebar and settings nav (medium when selected) |
@@ -228,7 +233,7 @@ New York (`Font.display`, the system serif) at a regular weight for titles and f
 
 - **Page switch:** fade + 8 pt rise on insert, fade on removal.
 - **Breath ribbon (`BreathRibbon`):** Dictator's voice form, used instead of level bars because Dictator also hears whispers and mouthed speech. One filled ribbon, tapered at both ends: at rest a thin line (half-thickness 0.14) that breathes once every 5 s (`restLoop`); with speech it swells by speech^0.45 (a whisper at energy 0.06 already doubles it), shaped by three slow travelling lobes and a faint halo, and its spine undulates a little. Rises 24/s, falls 6/s. Waiting and working send a bead of breath along the line (0.35 and 0.8 traversals a second). Reduce Motion stops travel; the voice still swells it, and waiting/working fade in place. Used in the toolbar and onboarding. The pill draws the voice as silk instead (`PillStage`).
-- **Silk (`SilkView`, `Stage.swift`; the drawing itself is `SilkPattern.swift`):** two or three bands of fine threads. Each band is drawn once per size, off the main thread, into its own layer, so an open page costs the app nothing. **At rest** each band wanders a few points and leans in and out over 19 to 50 s, at its own pace, so the threads shimmer where they cross. **Your voice** (`energy`, the mic level to the power 0.6) opens the drawing by up to 34 %, brightens it and casts a sage bloom, following in 0.16 s. **Waiting and working** dim the threads to half and run a light along them every 1.9 s. Everything holds still while the page scrolls, while the window is hidden, and with Reduce Motion; then the voice only changes the light, and working is a steady glow. Patterns: `.home` keeps the left third clear for the headline, `.files` its middle, `.page` fades down into the sheet.
+- **Silk (`SilkView`, `Stage.swift`; the drawing itself is `SilkPattern.swift`):** two or three bands of fine threads. Each band is drawn once per size, off the main thread, into its own layer, so an open page costs the app nothing. **At rest** each band wanders a few points and leans in and out over 19 to 50 s, at its own pace, so the threads shimmer where they cross. **Your voice** (`energy`, the mic level to the power 0.6) opens the drawing by up to 34 %, brightens it and casts a sage bloom, following in 0.16 s. **Waiting and working** dim the threads to half and run a light along them every 1.9 s. Everything holds still while the page scrolls, while the window is hidden, and with Reduce Motion; then the voice only changes the light, and working is a steady glow. Patterns: `.window` runs across the hub and keeps its left side quiet for the words, `.home` does the same on small panels, `.page` fades down into paper for the Lab.
 - **Live level on a stage:** put `SilkView` inside `LiveLevel` (or `MeetingLevel`) inside an `IsolatedHost`, so only the silk follows the microphone.
 - **Other motion pieces (`Motion.swift`):** `CountingNumber` (counts up once, then rolls), `Nudge` / `.nudge(on:)` (one ±5 pt sideways shake of about 0.37 s, for the pill's error card; none with Reduce Motion), `waveIn` (staggered entrances).
 - **Confirmations:** `CopyButton` swaps its glyph and title to a check and "Copied" for `confirmHold`, keeps the wider width, and announces "Copied" to VoiceOver.
@@ -253,11 +258,11 @@ New York (`Font.display`, the system serif) at a regular weight for titles and f
   - **Menu bar:** `MenuBarIcon` draws the mark from `MarkGeometry` as a one-colour template on 18 pt. Colour can't be used there, so every state has its own shape: the voice swells in five steps while listening, is faint while writing, has a record dot inside in a meeting, the whole mark is faint when paused, and the cursor becomes an exclamation mark when the key needs a fix. A menu bar label shows one picture only, so never put a second view beside it.
 - **Menu (`DictatorMenu`):** a real macOS menu, so the app being typed in keeps its cursor and the keyboard and VoiceOver work. It opens on `MenuCard`, a small stage drawn as a picture: the state or the day's line, how to start, and today's words. Submenu titles carry their current value.
   - **Wordmark:** "Dictator" in the serif. Logo files use Source Serif 4 outlines (`outlines.json`), since New York can't be shipped as artwork; the app uses New York.
-- **Setup tour:** every step opens on a stage (`onboardingStageHeight`) with the logo, the step's title and silk that follows whichever microphone is on. Progress, Skip setup, Back and Continue share the footer.
+- **Setup tour:** the hub's frame, small: a stage (`onboardingStageHeight`) with the logo, the step's title and silk that follows whichever microphone is on, and a sheet over it. Progress, Skip setup, Back and Continue share the footer.
 - **About:** the logo on a stage with the version, then the notices.
 - **Disk image:** `Scripts/make-dmg.sh` lays the window out over `Scripts/brand/dmg-background.png`; the icon positions there and the arrow in `build.mjs` belong together.
-- **Sidebar:** the selected row is a lifted card that slides from row to row, its glyph in `signal`; the icon bounces on selection; rows fade their fill on hover.
-- **History:** rows slide in from the top, delete animates out, hover actions slide in 6 pt.
+- **Sidebar:** white words on the stage. The page you are on has the lit text cursor (`CursorBar`) beside it, which slides from row to row; its icon bounces once. Rows fade their fill on hover. Settings' section list works the same way on paper, with the cursor in `signal`.
+- **History:** a record. The time hangs in the margin (`timeMargin`), the words are in the serif (`hkRecord`), the app and count are one quiet line below. Actions appear on hover and are always there for the keyboard and VoiceOver. The dictation that is open above is not repeated.
 
 ## Voice
 
@@ -269,32 +274,37 @@ Dictator knows what its name sounds like. The joke is dry, short, and always abo
 
 ## Components
 
-- **Style's stage (`CleanupStage`):** one sentence with its slips struck out, and what the chosen cleanup level types.
-- **Settings search (`SettingsIndex`):** a field in the header; results replace the section and open the right one. Add an entry when a setting is added; `SettingsIndexTests` checks every title still exists.
+- **Style (`CleanupProof`, `CleanupTrack`):** one sentence marked up like a proof, with its slips struck out, beside the three stops of cleanup. Tone is one `ToneRow` for each kind of app, with a sample in that tone.
+- **Settings search (`SettingsIndex`):** a field on the stage; results replace the section and open the right one. Add an entry when a setting is added; `SettingsIndexTests` checks every title still exists.
 - **Ranks (`SpeakerRank`):** a title for the words dictated so far, on Insights' stage, in the profile popover and in the milestone notice.
 - **Empty states:** `EmptyState` puts its glyph on a lifted tile over a silent ribbon.
 
-- **Stage:** `.stage(highlighted:) { SilkView(…) }` sets any content on the dark panel and gives its controls their dark colours. `StageStatus` is the lit dot and line above a headline, `StageButtonStyle` the cream button, `RaisedKey` a key set into Home's headline.
+- **Stage panel:** `.stage(highlighted:) { SilkView(…) }` makes a small stage inside something else (the menu card, the profile popover, About). The hub's own stage is the window (`HubStage`). `StageStatus` is the lit dot and line above a headline, `StageButtonStyle` the cream button, `RaisedKey` a key set into Home's headline.
 - **App icons:** `AppTile` shows the app a dictation went into, looked up by name on this Mac; an initial when the app isn't here, the microphone when the words stayed in Dictator.
-- **Page:** every hub and lab page is `PageColumn(maxWidth:) { PageHeader(…); sections }`. `PageColumn` spaces sections by `sectionGap` and applies `pageLayout`; `PageHeader` (title, optional subtitle or custom `detail` line, trailing actions centred on the title line) adds the rest of `headerGap`, so content starts the same distance below every title. `PageWash` puts the silk behind the title. Home passes `opensWithStage: true` instead: its stage is the header, and a card above it says when dictation needs a fix.
-- **Sections:** `SectionTitle(_:subtitle:trailing:)` is the one in-page heading (`hkDisplayBand`, at least `fieldHeight` tall so a search field or icon button beside it never changes the row). `PageSection` adds its content `sectionTitleGap` below; `SettingsGroup` titles use `SectionTitle` too. `SectionRule` is the hairline between sections.
+- **Page:** every hub page is a `HubPage`; see The bands. The Silent Lab's pages still use `PageColumn` and `PageHeader`, with `PageWash` behind the title.
+- **Rail:** a list down the sheet's left side made of `RailRow`s (a soft sage fill when chosen). Used by Transforms and Meeting notes.
+- **Growing editor (`GrowingEditor`):** text you can edit where it stands, with no box. It is as tall as its words, and scrolls by itself past `longest` characters so a long transcript stays cheap.
+- **Segmented choice (`SegmentedChoice`):** two to four short options, one of them raised.
+- **Sections:** `SectionTitle(_:subtitle:trailing:)` is the one in-page heading (`hkDisplayBand`, at least `fieldHeight` tall so a search field or icon button beside it never changes the row). `PageSection` adds its content `sectionTitleGap` below; `SettingsGroup` titles use `SectionTitle` too.
 - **Surfaces:** `surface(_ style:radius:)` draws fill + edge; `card(padding:style:)` adds `cardPadding` and full width. Styles: `.lifted` (the default: `LiftedShape`), `.outlined` and `.wellOutlined` for a box inside something else, `.selected`, `.tinted`, `.soft`. Also `SettingsGroup`, `GroupRow`, `ListGroup`, `RowDivider`.
-- **Selectable cards:** `SelectableCard` (optional glyph, `hkCardTitle`, sage check when chosen, `hkCaption` description, optional footer pinned to the bottom; a lifted card, `signalEdge` under the pointer, `signalSoft` with a `selectedStroke` `signal` edge when chosen) inside `CardGrid`, a `Grid` whose rows take their tallest card's height with `gridGap` gutters. Used by Style's cleanup and tone cards and the Transforms tiles; Insights' voice tiles use `CardGrid` with `InsightCard`.
+- **Selectable cards:** `SelectableCard` inside `CardGrid`, a `Grid` whose rows take their tallest card's height with `gridGap` gutters.
 - **Rows:** `SettingsRow` (label, short detail that wraps in full, capped at `detailWidth`, right-aligned control, ≥ `rowMinHeight`), `GroupRow`, `ListRow` (hover fill and actions, ≥ `listRow`).
 - **Controls:** `PrimaryButtonStyle(tint:foreground:)`, `SecondaryButtonStyle(minWidth:)`, `DestructiveButtonStyle`, `IconButtonStyle` (`fieldHeight` square), `ToolbarButtonStyle`, `MenuPicker`, `RowToggle`, `UnderlineTabs`, `SearchField` (Home history, Files, Meeting notes, Vocabulary; `autofocus` when a button opens it), `Keycap` / `KeycapShortcut`.
 - **Deletes:** remove at once and offer `UndoBar` for a few seconds. Ask first only for deletes that can't be undone, such as clearing all history or a meeting note.
 - **Live words:** `FollowingScroll` keeps growing text at its newest words, and stops while the reader has scrolled up.
-- **Insights page:** the word count on a stage beside four `Metric` cards, `InsightsHeatmap` under "Your days" (its cell geometry is chart-local), `InsightCard`s for your voice, and `CategoryBar`s: one sage gradient per kind of app, with its words and its share.
-- **Meeting notes:** the recorder is the stage (`hkClock` while it runs). Notes and sections are lifted cards with a `signal` label.
+- **Insights:** the word count on the stage with your rank. `VoiceYearChart` draws the year as one voice, a line for each day (`VoiceYear` does the sums), with the day under the pointer read out. Then four figures with rules between them, and `ShareBar`, one bar split by kind of app.
+- **Meeting notes:** the clock on the stage while it records, the minutes in the rail, the open note as a document. Earlier notes stay readable during a recording; "Being said now" leads the rail.
+- **Vocabulary:** words set in columns like a dictionary, under their first letter (`DictionaryColumns` balances them).
+- **Files:** the band is the drop zone, and the whole page takes a drop.
 - **Languages sheet:** `LanguagePickerSheet` on `sheet`: a `well` search field, a `signalSoft` "Selected" chip, and a 3-column grid of `LanguageTile`s.
 - **Sheets:** `EditorSheet` (`hkSheetTitle`, subtitle, close, footer note, Cancel + primary; `sheetWidth`), `SheetField` (`well`, hairline, `signal` focus ring), `SheetNotice` (`danger`); inline `TextEditor`s use `.editorField()`.
 - **Live level:** `LiveLevel` reads the mic level in its own body; never read `audio.level` in a page body.
 - **Silent Lab:** `LabProgress`, `LabHero`, `HeroMetric`.
-- **Motion:** `BreathRibbon` (`Ambient.swift`), `SilkView` (`Stage.swift`), `StateIcon`, `StatusChip`, `SectionLabel`, `ActivityHeatmap`.
+- **Motion:** `BreathRibbon` (`Ambient.swift`), `SilkView` (`Stage.swift`), `StateIcon`, `StatusChip`, `SectionLabel`.
 
 ### Literals that stay
 
-Only these keep numbers of their own: motion maths (`Ambient.swift`, `Motion*.swift`, `SilkLayerView.Feel`, the patterns in `SilkPattern.swift`, spring and stagger values, `Reveal` distance), illustrations (`BreathRibbon`, `Keycap` and `RaisedKey` proportions, Onboarding's large `LiveKeycap`), chart geometry (`ActivityHeatmap`, `InsightsHeatmap`, `CategoryBar` columns, `SignalPlot`), the toolbar's notice badge, colour opacities that encode data (heatmap levels), and the pill, whose `FloatingPill.Metrics` grid is its own token source.
+Only these keep numbers of their own: motion maths (`Ambient.swift`, `Motion*.swift`, `SilkLayerView.Feel`, the patterns in `SilkPattern.swift`, spring and stagger values, `Reveal` distance), illustrations (`BreathRibbon`, `Keycap` and `RaisedKey` proportions, Onboarding's large `LiveKeycap`), chart geometry (`VoiceYearChart`, `ShareBar`, `SignalPlot`), the toolbar's notice badge, colour opacities that encode data, and the pill, whose `FloatingPill.Metrics` grid is its own token source.
 
 ## Open items
 

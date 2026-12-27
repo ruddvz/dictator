@@ -22,18 +22,31 @@ struct OnboardingView: View {
     var body: some View {
         VStack(spacing: 0) {
             stage
-            ZStack {
-                stepView(flow.step)
-                    .id(flow.step)
-                    .transition(stepTransition)
+            // The hub's own frame, small: a stage, and a sheet of paper over it.
+            VStack(spacing: 0) {
+                ZStack {
+                    stepView(flow.step)
+                        .id(flow.step)
+                        .transition(stepTransition)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .padding(.horizontal, Theme.s6)
+                .padding(.top, Theme.s5)
+                .clipped()
+                footer
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .padding(.horizontal, Theme.s6)
-            .clipped()
-            footer
+            .background {
+                SheetShape().fill(Theme.sheet).shadow(color: Theme.sheetShadow, radius: 22, y: -8)
+            }
         }
         .frame(width: Theme.onboardingSize.width, height: Theme.onboardingSize.height)
-        .background(Theme.sheet)
+        .background(alignment: .top) {
+            StageLight()
+            IsolatedHost {
+                OnboardingSilk(audio: model.audio, voice: voice, isWorking: model.isFinalizingDictation)
+            }
+            .frame(height: Theme.onboardingStageHeight + Theme.s5)
+        }
         .foregroundStyle(Theme.ink)
         .font(.hkBody)
         .tint(Theme.ink)
@@ -78,16 +91,12 @@ struct OnboardingView: View {
             .id(flow.step)
             .transition(stepTransition)
         }
-        .padding(Theme.s5)
+        .padding(.horizontal, Theme.s6)
+        .padding(.vertical, Theme.s5)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: Theme.onboardingStageHeight)
-        .stage {
-            IsolatedHost {
-                OnboardingSilk(audio: model.audio, voice: voice, isWorking: model.isFinalizingDictation)
-            }
-        }
-        .padding([.horizontal, .top], Theme.s3)
-        .padding(.bottom, Theme.s5)
+        .frame(height: Theme.onboardingStageHeight + Theme.s3)
+        .foregroundStyle(Theme.stageInk)
+        .environment(\.colorScheme, .dark)
     }
 
     private var subtitle: String {
@@ -369,10 +378,18 @@ private struct PermissionCard: View {
     var status: OnboardingPermission.Status
     var perform: () -> Void
 
+    private var icon: HushIcon {
+        switch permission {
+        case .microphone: .mic
+        case .speechRecognition: .waveform
+        case .accessibility: .keyboard
+        }
+    }
+
     var body: some View {
         HStack(alignment: .center, spacing: Theme.s4) {
             // The glyph alone, sage once granted: no circle tile behind it.
-            Glyph(permission == .microphone ? .mic : .keyboard, size: Theme.iconL)
+            Glyph(icon, size: Theme.iconL)
                 .foregroundStyle(status == .granted ? Theme.signal : Theme.ink2)
                 .frame(width: Theme.iconXL, height: Theme.iconXL)
             VStack(alignment: .leading, spacing: Theme.s0) {
@@ -610,7 +627,9 @@ private struct PracticeStep: View {
 
             VStack(alignment: .leading, spacing: Theme.s2) {
                 if model.audio.isRunning || model.isFinalizingDictation {
-                    BreathRibbon(level: model.audio.level, mode: model.audio.isRunning ? .live : .working)
+                    LiveLevel(model.audio) { level in
+                        BreathRibbon(level: level, mode: model.audio.isRunning ? .live : .working)
+                    }
                         .frame(height: Theme.toolbarButton)
                         .transition(.opacity)
                         .accessibilityHidden(true)
@@ -708,9 +727,11 @@ private struct WhisperStep: View {
                 .font(.hkTitle2)
                 .padding(.bottom, Theme.s4)
                 .reveal(1)
-            VoiceRibbon(level: model.audio.level,
-                        mode: model.audio.isRunning ? .live : model.isFinalizingDictation ? .working : .rest,
-                        height: Theme.s8)
+            LiveLevel(model.audio) { level in
+                VoiceRibbon(level: level,
+                            mode: model.audio.isRunning ? .live : model.isFinalizingDictation ? .working : .rest,
+                            height: Theme.s8)
+            }
                 .reveal(2)
 
             Group {

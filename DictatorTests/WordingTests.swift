@@ -31,4 +31,19 @@ final class WordingTests: XCTestCase {
         XCTAssertEqual(struck(.clean), ["Um,", "like,", "four", "PM,", "no", "actually"])
         XCTAssertEqual(struck(.polished), struck(.clean))
     }
+
+    /// Style's proof keeps the sentence in order: struck words where they stood, new ones where they go.
+    func testTheProofReadsAsTheCleanedSentence() {
+        for level in CleanupLevel.allCases {
+            for hasAI in [false, true] {
+                let cleaned = level.sampleAfter(hasAI: hasAI)
+                let edits = CleanupPreview.edits(raw: level.sampleBefore, cleaned: cleaned)
+                XCTAssertEqual(edits.filter { $0.kind != .struck }.map(\.text).joined(separator: " "), cleaned)
+            }
+        }
+        let polished = CleanupPreview.edits(raw: CleanupLevel.polished.sampleBefore,
+                                            cleaned: CleanupLevel.polished.sampleAfter(hasAI: true))
+        XCTAssertTrue(polished.contains(.init(text: "5", kind: .struck)))
+        XCTAssertTrue(polished.contains(.init(text: "5:00", kind: .added)))
+    }
 }

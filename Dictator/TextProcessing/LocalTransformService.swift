@@ -35,6 +35,18 @@ enum LocalWritingTransform: String, CaseIterable, Identifiable {
         }
     }
 
+    /// `description` in a few words, for a narrow list.
+    var summary: String {
+        switch self {
+        case .polish: "Grammar and punctuation"
+        case .concise: "Shorter, nothing lost"
+        case .professional: "Clear, nothing invented"
+        case .bullets: "Your points as a list"
+        case .actionItems: "Only the tasks you said"
+        case .removeFillers: "Um, uh and stutters"
+        }
+    }
+
     var requiresLanguageModel: Bool { self != .removeFillers }
 
     var instructions: String {

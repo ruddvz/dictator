@@ -2,7 +2,7 @@
 
 The owner asked for the design to be "perfected", with tasteful motion: SwiftUI-native, cheap, quick, no 3D, no video, no new dependencies. This pass started with an audit of every page and the pill. Pages were rendered with `HubSnapshotTests` and `PillSnapshotTests` at the default content width (1045 pt, from the 1277 × 888 window), and the running app's Home was captured live. Below are the findings in priority order, then what was done and what was left alone on purpose.
 
-To render the snapshots: `TEST_RUNNER_DICTATOR_SNAPSHOT_DIR=<dir> TEST_RUNNER_DICTATOR_SNAPSHOT_WIDTH=1045 xcodebuild … test -only-testing:DictatorTests/HubSnapshotTests`. Until this pass, every snapshot test skipped with that command: xcodebuild strips the `TEST_RUNNER_` prefix before the test sees the variable, and the tests read only the prefixed name. They now read both names.
+To render the snapshots: `TEST_RUNNER_DICTATOR_SNAPSHOT_DIR=<dir> xcodebuild … test -only-testing:DictatorTests/HubSnapshotTests`. Until this pass, every snapshot test skipped with that command: xcodebuild strips the `TEST_RUNNER_` prefix before the test sees the variable, and the tests read only the prefixed name. They now read both names.
 
 ## Findings, prioritised
 

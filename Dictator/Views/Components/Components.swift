@@ -73,15 +73,15 @@ extension View {
     /// `pageGutter` from its sides. Every page shares the same left edge and maximum width.
     /// The silk sits behind the title and scrolls away with it, except on a page that opens with
     /// a stage, which brings its own.
-    func pageLayout(maxWidth: CGFloat = Theme.pageWidth, opensWithStage: Bool = false) -> some View {
+    func pageLayout(maxWidth: CGFloat = Theme.pageWidth) -> some View {
         frame(maxWidth: maxWidth, alignment: .leading)
             .frame(maxWidth: Theme.homeWidth, alignment: .leading)
             .padding(.horizontal, Theme.pageGutter)
-            .padding(.top, opensWithStage ? Theme.stageTop : Theme.pageTop)
+            .padding(.top, Theme.pageTop)
             .padding(.bottom, Theme.pageBottom)
             .frame(maxWidth: .infinity, alignment: .top)
             .background(alignment: .top) {
-                if !opensWithStage { PageWash() }
+                PageWash()
             }
     }
 }
@@ -90,13 +90,11 @@ extension View {
 /// `pageLayout`. Pages use this instead of their own stack so gaps can't drift.
 struct PageColumn<Content: View>: View {
     var maxWidth: CGFloat = Theme.pageWidth
-    /// The page starts with a stage instead of a `PageHeader`.
-    var opensWithStage = false
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.sectionGap) { content }
-            .pageLayout(maxWidth: maxWidth, opensWithStage: opensWithStage)
+            .pageLayout(maxWidth: maxWidth)
     }
 }
 
@@ -171,13 +169,6 @@ struct PageSection<Trailing: View, Content: View>: View {
 extension PageSection where Trailing == EmptyView {
     init(_ title: String, subtitle: String? = nil, @ViewBuilder content: () -> Content) {
         self.init(title, subtitle: subtitle, trailing: { EmptyView() }, content: content)
-    }
-}
-
-/// Hairline between sections of a page.
-struct SectionRule: View {
-    var body: some View {
-        Rectangle().fill(Theme.hairline).frame(height: Theme.hairlineWidth)
     }
 }
 
@@ -293,33 +284,36 @@ struct CardGroupBoxStyle: GroupBoxStyle {
 
 // MARK: - Rows (Wispr-style: one-line label, short description, right-aligned control)
 
-/// A titled stack of rows on one filled card. Rows draw a hairline above themselves; the
-/// first one is clipped away, so dividers only ever sit between rows.
+/// A titled stack of rows, straight on the paper. Rows draw a hairline above themselves; the
+/// first one is masked away, so dividers only ever sit between rows.
 struct SettingsGroup<Content: View>: View {
     var title: String? = nil
     var footer: String? = nil
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.sectionTitleGap) {
+        VStack(alignment: .leading, spacing: Theme.s1) {
             if let title {
                 SectionTitle(title)
             }
             VStack(alignment: .leading, spacing: 0) { content }
-                .padding(.top, -Theme.hairlineWidth)
-                .padding(.horizontal, Theme.rowPaddingH)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
-                .surface(.lifted)
+                .withoutFirstDivider()
             if let footer {
                 Text(footer)
                     .font(.hkCaption)
                     .foregroundStyle(Theme.ink3)
-                    .padding(.horizontal, Theme.s0)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .reveal(1)
+    }
+}
+
+private extension View {
+    /// Masks the hairline above the first row, leaving the hover fills room at the sides.
+    func withoutFirstDivider() -> some View {
+        mask { Rectangle().padding(.top, Theme.hairlineWidth).padding(.horizontal, -Theme.pageGutter) }
     }
 }
 
@@ -380,16 +374,14 @@ struct GroupRow<Content: View>: View {
     }
 }
 
-/// A list on one lifted card: 52 pt rows split by hairlines.
+/// A list on the paper: 52 pt rows split by hairlines.
 struct ListGroup<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 0) { content }
-            .padding(.top, -Theme.hairlineWidth)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
-            .surface(.lifted)
+            .withoutFirstDivider()
             .reveal(1)
     }
 }
@@ -408,10 +400,9 @@ struct ListRow<Leading: View, Actions: View>: View {
                 .opacity(hovering ? 1 : 0)
                 .offset(x: hovering ? 0 : Theme.s2)
         }
-        .padding(.horizontal, Theme.rowPaddingH)
         .padding(.vertical, Theme.s3)
         .frame(minHeight: Theme.listRow)
-        .background(hovering ? Theme.rowHover : .clear)
+        .hoverFill(hovering)
         .overlay(alignment: .top) { RowDivider() }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
@@ -547,6 +538,117 @@ struct UnderlineTabs<Value: Hashable>: View {
             Spacer()
         }
         .overlay(alignment: .bottom) { RowDivider() }
+    }
+}
+
+/// A few choices side by side in one sunken track; the chosen one is a lifted key that slides.
+struct SegmentedChoice<Value: Hashable>: View {
+    @Binding var selection: Value
+    var options: [(value: Value, title: String)]
+    /// What is being chosen, for VoiceOver.
+    var label: String
+    @Namespace private var thumb
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options.indices, id: \.self) { index in
+                let option = options[index]
+                let selected = option.value == selection
+                Button {
+                    withAnimation(Theme.snappy) { selection = option.value }
+                } label: {
+                    // The medium title, hidden, reserves the width so choosing doesn't reflow the track.
+                    ZStack {
+                        Text(option.title).font(.hkSubhead.weight(.medium)).hidden()
+                        Text(option.title)
+                            .font(.hkSubhead.weight(selected ? .medium : .regular))
+                            .foregroundStyle(selected ? Theme.ink : Theme.ink2)
+                    }
+                    .padding(.horizontal, Theme.s3)
+                    .frame(height: Theme.toolbarButton)
+                    .background {
+                        if selected {
+                            LiftedShape(radius: Theme.r3, isControl: true)
+                                .matchedGeometryEffect(id: "thumb", in: thumb)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .fixedSize()
+        .padding(Theme.s1)
+        .background(Theme.selection, in: RoundedRectangle(cornerRadius: Theme.controlRadius + Theme.s0, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
+    }
+}
+
+/// One line in a list down the sheet's left side: a transform, a meeting. The open one is tinted.
+struct RailRow<Content: View>: View {
+    var isSelected: Bool
+    var action: () -> Void
+    @ViewBuilder var content: (Bool) -> Content
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            content(hovering)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(Theme.s3)
+                .background(isSelected ? Theme.signalSoft : hovering ? Theme.hover : .clear,
+                            in: RoundedRectangle(cornerRadius: Theme.stageControlRadius, style: .continuous))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .onHover { hovering = $0 }
+        .animation(Theme.fade, value: hovering)
+        .animation(Theme.snappy, value: isSelected)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// A text box as tall as its text, set straight on the paper, so a page of writing scrolls as one
+/// page and not as boxes inside it.
+struct GrowingEditor: View {
+    @Binding var text: String
+    var font: Font = .hkBody
+    var lineSpacing: CGFloat = Theme.leading
+    var minHeight: CGFloat = Theme.editorShort
+    var placeholder = ""
+    /// Past this many characters it stops growing and scrolls: about thirty lines.
+    var longest = 2_400
+    var label: String
+    var hint = ""
+
+    private var isLong: Bool { text.utf8.count > longest }
+    private var measured: String {
+        text.isEmpty ? placeholder + " " : isLong ? String(text.prefix(longest)) : text + "\n"
+    }
+
+    var body: some View {
+        // Laid out but not read: this is what gives the editor its height.
+        Text(measured)
+            .font(font)
+            .lineSpacing(lineSpacing)
+            .foregroundStyle(Theme.ink3)
+            .opacity(text.isEmpty ? 1 : 0)
+            .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .topLeading)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityHidden(true)
+            .overlay {
+                TextEditor(text: $text)
+                    .font(font)
+                    .lineSpacing(lineSpacing)
+                    .scrollContentBackground(.hidden)
+                    .scrollDisabled(!isLong)
+                    // The editor insets its own text, so it moves out by that much to line up with the page.
+                    .padding(.horizontal, -Theme.textEditorInset)
+                    .accessibilityLabel(label)
+                    .accessibilityHint(hint)
+            }
     }
 }
 
@@ -1097,11 +1199,13 @@ struct SearchField: View {
     var autofocus = false
     /// Shown as a trailing ×, and run on Esc.
     var onClose: (() -> Void)? = nil
+    /// A pane of the stage's light instead of a box on paper.
+    var isOnStage = false
     @FocusState private var focused: Bool
 
     var body: some View {
         HStack(spacing: Theme.iconGap) {
-            Glyph(.search).foregroundStyle(Theme.ink3)
+            Glyph(.search).foregroundStyle(quiet)
             TextField(prompt, text: $text)
                 .textFieldStyle(.plain)
                 .focused($focused)
@@ -1113,14 +1217,30 @@ struct SearchField: View {
                 Button("Close search", icon: .close, action: onClose)
                     .labelStyle(.iconOnly)
                     .buttonStyle(.plain)
-                    .foregroundStyle(Theme.ink3)
+                    .foregroundStyle(quiet)
             }
         }
         .font(.hkCallout)
         .padding(.horizontal, Theme.s3)
-        .frame(height: Theme.fieldHeight)
-        .surface(.outlined, radius: Theme.controlRadius)
+        .frame(height: isOnStage ? Theme.stageButton : Theme.fieldHeight)
+        .background(isOnStage ? Theme.stageGhost : Theme.card, in: shape)
+        .overlay(shape.strokeBorder(isOnStage ? (focused ? Theme.heroGlow : Theme.stageRule)
+                                        : focused ? Theme.signalEdge : Theme.hairline,
+                                    lineWidth: Theme.hairlineWidth))
+        .animation(Theme.fade, value: focused)
+        .background {
+            // ⌘F goes to whichever search is on the page.
+            Button("Find") { focused = true }
+                .keyboardShortcut("f")
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
         .task { if autofocus { focused = true } }
+    }
+
+    private var quiet: Color { isOnStage ? Theme.stageInk2 : Theme.ink3 }
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: isOnStage ? Theme.stageControlRadius : Theme.controlRadius, style: .continuous)
     }
 }
 

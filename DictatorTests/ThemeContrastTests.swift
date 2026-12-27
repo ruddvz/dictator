@@ -7,7 +7,7 @@ import XCTest
 @MainActor
 final class ThemeContrastTests: XCTestCase {
     private let surfaces: [(String, Color)] = [
-        ("paper", Theme.paper), ("paperLit", Theme.paperLit), ("sheet", Theme.sheet), ("card", Theme.card), ("well", Theme.well),
+        ("paper", Theme.paper), ("sheet", Theme.sheet), ("card", Theme.card), ("well", Theme.well),
     ]
     private let text: [(String, Color)] = [
         ("ink", Theme.ink), ("ink2", Theme.ink2), ("ink3", Theme.ink3), ("signal", Theme.signal),
@@ -31,6 +31,11 @@ final class ThemeContrastTests: XCTestCase {
             for (name, color) in [("ink", Theme.stageInk), ("ink2", Theme.stageInk2), ("alert", Theme.stageAlert)] {
                 let ratio = try contrast(color, Theme.stageHigh, in: appearance)
                 XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(name) on the stage, \(appearance.rawValue)")
+            }
+            // The window is a stage too, and all the pages' titles and the sidebar stand on it.
+            for (name, color) in [("ink", Theme.stageInk), ("ink2", Theme.stageInk2), ("alert", Theme.stageAlert)] {
+                XCTAssertGreaterThanOrEqual(try contrast(color, Theme.windowHigh, in: appearance), 4.5,
+                                            "\(name) on the window, \(appearance.rawValue)")
             }
             XCTAssertGreaterThanOrEqual(try contrast(Theme.creamInk, Theme.creamLow, in: appearance), 7, "stage button")
         }

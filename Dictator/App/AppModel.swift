@@ -481,7 +481,8 @@ final class AppModel {
     @ObservationIgnored private let fileTranscriptionHistoryURL: URL
     @ObservationIgnored private var fileTranscriptionSessionsDiscardedByClear = Set<UUID>()
     @ObservationIgnored private var dictationHistorySaveTask: Task<Void, Never>?
-    @ObservationIgnored private var currentDictationHistoryEntryID: UUID?
+    /// The history entry of the open transcript.
+    @ObservationIgnored private(set) var currentDictationHistoryEntryID: UUID?
     @ObservationIgnored private var correctionLearningSourceText: String?
     @ObservationIgnored private var learnedCorrectionTermForUndo: String?
     @ObservationIgnored private var capturedInsertionTarget: TextInsertionService.InsertionTarget?

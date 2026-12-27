@@ -976,12 +976,7 @@ final class SafetyAndStorageTests: XCTestCase {
             cues: model.fileTranscriber.cues))
 
         XCTAssertFalse(model.saveFileTranscriptionSession(draft))
-        XCTAssertFalse(workspace.shouldRestoreLatest(isBusy: false))
-
-        // A recreated Files view uses this same gate before restoring the older history row.
-        if workspace.shouldRestoreLatest(isBusy: false), let latest = model.fileTranscriptionSessions.first {
-            model.fileTranscriber.restore(latest)
-        }
+        // Opening the page again never puts an older transcript over it.
         XCTAssertEqual(workspace.activeSessionID, draftID)
         XCTAssertEqual(model.fileTranscriber.text, "New unsaved transcript.")
 

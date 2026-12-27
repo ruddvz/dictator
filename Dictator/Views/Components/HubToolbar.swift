@@ -3,8 +3,9 @@ import AVFoundation
 import Speech
 import SwiftUI
 
-/// The strip above the sheet, level with the window controls: the sidebar toggle on the left;
-/// appearance, notices and the local profile on the right.
+/// The strip along the top of the stage, level with the window controls: the sidebar toggle on the
+/// left; appearance, notices and the local profile on the right. Always light on dark; what it opens
+/// follows the app's appearance.
 struct HubToolbar: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var colorScheme
@@ -66,6 +67,7 @@ struct HubToolbar: View {
             .popover(isPresented: $showsNotices, arrowEdge: .bottom) {
                 NoticesPopover(notices: notices) { showsNotices = false }
                     .environment(model)
+                    .environment(\.colorScheme, popoverScheme)
                     .preferredColorScheme(appearance.colorScheme)
             }
             .help("Notices")
@@ -78,13 +80,18 @@ struct HubToolbar: View {
             .popover(isPresented: $showsProfile, arrowEdge: .bottom) {
                 ProfilePopover(showShortcuts: { showsShortcuts = true }) { showsProfile = false }
                     .environment(model)
+                    .environment(\.colorScheme, popoverScheme)
                     .preferredColorScheme(appearance.colorScheme)
             }
             .help("Your profile")
             .accessibilityLabel("Profile")
         }
-        .padding(.trailing, Theme.s2)
+        .padding(.trailing, Theme.s4)
+        .environment(\.colorScheme, .dark)
     }
+
+    /// Popovers would otherwise inherit the strip's dark palette.
+    private var popoverScheme: ColorScheme { isDark ? .dark : .light }
 
     private var isDark: Bool {
         switch appearance {
@@ -106,7 +113,7 @@ struct HubToolbar: View {
                 .foregroundStyle(Theme.inverseInk)
                 .frame(minWidth: Theme.iconS, minHeight: Theme.iconS)
                 .background(notices.hasError ? Theme.danger : Theme.signal, in: Capsule())
-                .overlay(Capsule().strokeBorder(Theme.paper, lineWidth: Theme.selectedStroke))
+                .overlay(Capsule().strokeBorder(Theme.windowMid, lineWidth: Theme.selectedStroke))
                 .offset(x: 3, y: -1)
                 .transition(.scale(scale: 0.4).combined(with: .opacity))
                 .allowsHitTesting(false)
@@ -178,11 +185,11 @@ struct ToolbarButtonStyle: ButtonStyle {
         configuration.label
             .labelStyle(.iconOnly)
             .font(.hkNav)
-            .foregroundStyle(hovering || active ? Theme.ink : Theme.ink2)
+            .foregroundStyle(hovering || active ? Theme.stageInk : Theme.stageInk2)
             .hushIconSize(Theme.iconL)
             .hushIconHover(hovering)
             .frame(width: Theme.toolbarButton, height: Theme.toolbarButton)
-            .background(hovering || active ? Theme.hover : .clear,
+            .background(hovering || active ? Theme.stageGhost : .clear,
                         in: RoundedRectangle(cornerRadius: Theme.r3, style: .continuous))
             .contentShape(Rectangle())
             .scaleEffect(Theme.pressed(configuration.isPressed, scale: 0.9, reduceMotion: reduceMotion))
@@ -301,7 +308,7 @@ struct Notice: Identifiable {
         if streak >= 2 {
             notices.append(Notice(id: "streak", kind: .milestone, icon: .flame,
                                   title: "\(streak)-day streak",
-                                  detail: "You've dictated every day since \(Calendar.current.date(byAdding: .day, value: 1 - streak, to: Date())?.formatted(.dateTime.weekday(.wide)) ?? "then")."))
+                                  detail: "You've dictated every day since \(Self.streakStart(streak))."))
         }
         if let milestone = [100_000, 50_000, 25_000, 10_000, 5_000, 1_000].first(where: { ledger.totalWords >= $0 }) {
             notices.append(Notice(id: "words", kind: .milestone, icon: .sparkle,
@@ -309,6 +316,12 @@ struct Notice: Identifiable {
                                   detail: "Past \(milestone.formatted()) words. That is about \((milestone / 40).formatted()) minutes of typing at 40 words a minute."))
         }
         return notices
+    }
+
+    /// "Thursday" within the week; further back a weekday would name the wrong one, so it's the date.
+    static func streakStart(_ streak: Int, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let first = calendar.date(byAdding: .day, value: 1 - streak, to: now) ?? now
+        return first.formatted(streak <= 7 ? .dateTime.weekday(.wide) : .dateTime.day().month(.wide))
     }
 }
 
@@ -549,8 +562,8 @@ struct KeyboardShortcutsSheet: View {
                 keys: [model.selectedTextEditShortcut.label]),
             Row(icon: .cursor, title: "Paste again", detail: "Types the last output at your cursor",
                 keys: [model.insertion.shortcut.label]),
-            Row(icon: .undo, title: "Undo insertion", detail: "Replaces the original field contents",
-                keys: ["⌥⇧U"]),
+            Row(icon: .undo, title: "Undo insertion", detail: "Puts the field back as it was, right after",
+                keys: [TextInsertionService.undoShortcut.label]),
         ]
         return rows
     }
@@ -560,6 +573,8 @@ struct KeyboardShortcutsSheet: View {
         [
             Row(icon: .arrowRight, title: "Go to a page", detail: "In sidebar order, from Home to Vocabulary",
                 keys: ["⌘1", "to", "⌘\(ContentView.mainScreens.count)"]),
+            Row(icon: .search, title: "Search", detail: "On Home, Files, Meeting notes, Vocabulary and Settings", keys: ["⌘F"]),
+            Row(icon: .sparkle, title: "Go", detail: "Runs the transform, or transcribes the chosen file", keys: ["⌘↩"]),
             Row(icon: .files, title: "Transcribe a file", detail: "Choose a recording", keys: ["⌘O"]),
             Row(icon: .sidebar, title: "Hide or show the sidebar", detail: "More room for the page", keys: ["⌃⌘S"]),
             Row(icon: .settings, title: "Settings", detail: "Open Dictator’s settings", keys: ["⌘,"]),

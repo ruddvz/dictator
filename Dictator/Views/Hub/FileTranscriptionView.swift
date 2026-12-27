@@ -9,6 +9,8 @@ struct FileTranscriptionView: View {
     @State private var pendingSaveTask: Task<Void, Never>?
     @State private var confirmClearHistory = false
     @State private var isDropTargeted = false
+    /// What the last drop came to, when it wasn't simply one recording.
+    @State private var dropNote: String?
     /// A transcript just deleted, and whether it was the one open, for Undo.
     @State private var deleted: (session: FileTranscriptionSession, wasOpen: Bool)?
 
@@ -43,106 +45,29 @@ struct FileTranscriptionView: View {
     }
 
     var body: some View {
-        @Bindable var whisper = model.whisperFileTranscriber
-        ScrollView {
-            PageColumn {
-                PageHeader(title: "Files",
-                           subtitle: "Put a recording on the record: text and subtitles, made on this Mac.") {
-                    // The source card offers "Choose file…" until a file is picked.
-                    if workspace.selectedURL != nil {
-                        Button("Choose another…", icon: .folder) { chooseFile() }
-                            .buttonStyle(SecondaryButtonStyle())
-                            .disabled(isBusy)
-                    }
-                }
-
-                sourceCard
-
-                SettingsGroup(title: "Engine") {
-                    SettingsRow(title: "Speech engine",
-                                detail: !currentText.isEmpty && !isBusy
-                                    ? "Clear the open transcript to use another engine. It stays in Recent."
-                                    : engineDetail) {
-                        HStack(spacing: Theme.s2) {
-                            if !currentText.isEmpty, !isBusy {
-                                Button("Clear") { clearTranscript() }
-                                    .buttonStyle(SecondaryButtonStyle())
-                                    .help("Put the open transcript away. It stays in Recent.")
-                            } else if workspace.engine == .parakeet, !model.parakeet.isDownloaded {
-                                parakeetSetup
-                            }
-                            MenuPicker(selection: Binding(get: { workspace.engine },
-                                                         set: { workspace.engine = $0 }),
-                                       options: FileTranscriptionEngine.allCases.map { ($0, $0.rawValue) })
-                                .disabled(isBusy || !currentText.isEmpty)
-                        }
-                        .fixedSize()
-                    }
-                    SettingsRow(title: "Language", detail: nil) {
-                        if workspace.engine == .parakeet {
-                            Text("English").font(.hkBody).foregroundStyle(Theme.ink2)
-                        } else if workspace.engine == .apple {
-                            LanguageButton(selection: Binding(get: { model.dictationLanguage },
-                                                              set: { model.dictationLanguage = $0 }))
-                                .disabled(isBusy)
-                        } else {
-                            MenuPicker(selection: $whisper.selectedLanguage,
-                                       options: WhisperKitLanguage.options.map { ($0.identifier, $0.name) })
-                                .disabled(isBusy)
-                        }
-                    }
-                    if workspace.engine == .whisperKit {
-                        SettingsRow(title: "Model",
-                                    detail: whisper.selectedModelIsDownloaded ? "On this Mac." : "Not downloaded yet.") {
-                            HStack(spacing: Theme.s2) {
-                                if whisper.selectedModelIsDownloaded {
-                                    Button("Remove") { whisper.removeSelectedModel() }
-                                        .buttonStyle(DestructiveButtonStyle())
-                                        .disabled(isBusy)
-                                } else if !whisper.isDownloading {
-                                    Button("Download") { whisper.downloadSelectedModel() }
-                                        .buttonStyle(PrimaryButtonStyle())
-                                        .disabled(isBusy)
-                                }
-                                MenuPicker(selection: $whisper.selectedVariant,
-                                           options: WhisperModelVariant.allCases.map { ($0, $0.title) })
-                                    .disabled(isBusy)
-                            }
-                        }
-                        if whisper.isDownloading {
-                            GroupRow {
-                                HStack(spacing: Theme.s3) {
-                                    ProgressView(value: whisper.downloadProgress)
-                                        .tint(Theme.signal)
-                                        .accessibilityLabel("Downloading local speech model")
-                                    Text(whisper.downloadProgressDescription)
-                                        .font(.hkCaption.monospacedDigit())
-                                        .foregroundStyle(Theme.ink2)
-                                    Button("Cancel") { whisper.cancelDownload() }
-                                        .buttonStyle(SecondaryButtonStyle())
-                                        .disabled(whisper.status == "Cancelling model download…")
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if !currentText.isEmpty { transcriptCard }
-
-                recentSessionsCard
+        HubPage(.files) {
+            dropZone.reveal(0)
+        } content: {
+            SheetScroll {
+                engineBar
+                if !currentText.isEmpty { transcript }
+                recentSessions
             }
         }
+        // The whole page takes a file; the band says so.
+        .dropDestination(for: URL.self) { urls, _ in
+            guard !isBusy else { return false }
+            guard let url = urls.first(where: Self.isRecording) else {
+                dropNote = "That isn’t a recording. Audio and video files work."
+                return false
+            }
+            selectFile(url)
+            if urls.count > 1 { dropNote = "One at a time. The first of the \(urls.count) files is ready." }
+            return true
+        } isTargeted: { isDropTargeted = $0 && !isBusy }
         .onAppear {
             if workspace.engine == .parakeet, !model.parakeet.isDownloaded, currentText.isEmpty, !isBusy {
                 workspace.engine = .apple
-            }
-            if workspace.shouldRestoreLatest(isBusy: isBusy), let latest = historySessions.first {
-                restore(latest)
-            }
-        }
-        .onChange(of: model.fileTranscriptionSessions.first?.id) { _, _ in
-            if workspace.shouldRestoreLatest(isBusy: isBusy), let latest = historySessions.first {
-                restore(latest)
             }
         }
         .onChange(of: currentText) { _, _ in scheduleSessionSave() }
@@ -211,143 +136,249 @@ struct FileTranscriptionView: View {
         })
     }
 
-    /// The page's stage: drop a recording on it, or choose one. The silk rises to meet a file
-    /// held over it, and a light runs along the threads while it is being transcribed.
-    private var sourceCard: some View {
+    // MARK: Drop zone
+
+    /// The band is the drop zone. Its outline lights up for a file held over the page, and the
+    /// window's silk works while one is being transcribed.
+    private var dropZone: some View {
         let sourceName = workspace.selectedURL?.lastPathComponent ?? workspace.activeSourceName
-        return VStack(spacing: Theme.s2) {
-            Text(isDropTargeted ? "Let go to add it" : sourceName ?? "Drop a recording here")
-                .font(.hkStageTitle)
-                .tracking(-0.9)
-                .lineLimit(1)
-                .minimumScaleFactor(0.55)
-                .truncationMode(.middle)
-                .contentTransition(.opacity)
-            Group {
-                if let error = currentError {
-                    Label(error, icon: .warning).foregroundStyle(Theme.stageAlert)
-                } else {
-                    Text(currentStatus ?? "M4A, MP3, WAV, MOV and more. The audio is never kept.")
-                        .foregroundStyle(Theme.stageInk2)
+        return HStack(alignment: .bottom, spacing: Theme.s5) {
+            VStack(alignment: .leading, spacing: Theme.s2) {
+                Text("Files")
+                    .font(.hkCallout.weight(.medium))
+                    .foregroundStyle(Theme.stageInk2)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("page.header")
+                Text(isDropTargeted ? "Let go to add it." : sourceName ?? "Drop a recording.")
+                    .font(sourceName == nil || isDropTargeted ? .hkStageLine : .hkPageTitle)
+                    .tracking(-1.8)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.45)
+                    .truncationMode(.middle)
+                    .contentTransition(.opacity)
+                Group {
+                    if let error = currentError {
+                        Label(error, icon: .warning).foregroundStyle(Theme.stageAlert)
+                    } else {
+                        Text(bandDetail)
+                            .foregroundStyle(Theme.stageInk2)
+                    }
                 }
+                .font(.hkCallout)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
             }
-            .font(.hkCallout)
-            .multilineTextAlignment(.center)
-            .lineLimit(3)
-            HStack(spacing: Theme.s3) {
-                sourceActions
-            }
-            .padding(.top, Theme.s4)
+            Spacer(minLength: 0)
+            HStack(spacing: Theme.s2) { sourceActions }
+                .fixedSize()
         }
-        .padding(Theme.stagePadding)
-        .frame(maxWidth: .infinity, minHeight: Theme.fileStageHeight)
-        .stage(highlighted: isDropTargeted) {
-            SilkView(pattern: .files, energy: isDropTargeted ? 0.8 : 0, isWorking: isBusy)
+        .padding(.horizontal, Theme.s5 + Theme.s1)
+        .padding(.bottom, Theme.s5)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: Theme.r1, style: .continuous)
+            shape.fill(Theme.heroGlow.opacity(isDropTargeted ? 0.14 : 0))
+                .overlay(shape.strokeBorder(isDropTargeted ? Theme.heroGlow : Theme.stageInk.opacity(0.28),
+                                            style: StrokeStyle(lineWidth: Theme.selectedStroke,
+                                                               dash: isDropTargeted ? [] : Theme.dash)))
         }
+        .padding(.top, Theme.toolbarHeight + Theme.s4)
         .animation(Theme.fade, value: isDropTargeted)
-        .contentShape(RoundedRectangle(cornerRadius: Theme.r1, style: .continuous))
-        .dropDestination(for: URL.self) { urls, _ in
-            guard !isBusy, let url = urls.first, url.isFileURL else { return false }
-            selectFile(url)
-            return true
-        } isTargeted: { isDropTargeted = $0 && !isBusy }
     }
 
     @ViewBuilder
     private var sourceActions: some View {
         if workspace.engine == .apple && transcription.isTranscribing {
             Button("Cancel") { transcription.cancel() }
-                .buttonStyle(SecondaryButtonStyle())
+                .buttonStyle(StageGhostButtonStyle())
         } else if workspace.engine == .parakeet && parakeet.isTranscribing {
             Button("Cancel") { parakeet.cancel() }
-                .buttonStyle(SecondaryButtonStyle())
+                .buttonStyle(StageGhostButtonStyle())
         } else if workspace.engine == .whisperKit && whisper.isTranscribing {
             Button("Cancel") { whisper.cancelTranscription() }
-                .buttonStyle(SecondaryButtonStyle())
+                .buttonStyle(StageGhostButtonStyle())
                 .disabled(whisper.status == "Cancelling transcription…")
-        }
-        if workspace.selectedURL == nil && !isBusy {
-            Button("Choose file…", icon: .folder) { chooseFile() }
+        } else if workspace.selectedURL == nil || !currentText.isEmpty {
+            // Nothing chosen yet, or this one is done: the next file is the next step.
+            Button(currentText.isEmpty ? "Choose file…" : "Choose another…", icon: .folder) { chooseFile() }
                 .buttonStyle(StageButtonStyle())
+                .disabled(isBusy)
         } else {
-            Button(action: startTranscription) {
-                Label(isBusy ? "Working…" : "Transcribe", icon: isBusy ? .clock : .waveform)
-            }
-            .buttonStyle(StageButtonStyle())
-            .disabled(workspace.selectedURL == nil || isBusy ||
-                      (workspace.engine == .whisperKit && !whisper.selectedModelIsDownloaded) ||
-                      (workspace.engine == .parakeet && !model.parakeet.isDownloaded))
+            Button("Choose another…", icon: .folder) { chooseFile() }
+                .buttonStyle(StageGhostButtonStyle())
+                .disabled(isBusy)
+            Button("Transcribe", icon: .waveform, action: startTranscription)
+                .buttonStyle(StageButtonStyle())
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(isBusy || needsModel)
+                .help(needsModel ? "Download the speech model below first" : "Turn this recording into text (⌘↩)")
         }
     }
 
-    private var transcriptCard: some View {
-        PageSection("Transcript") {
-            Text(workspace.engine == .parakeet ? "No subtitle timing with Parakeet" : "\(currentCues.count) timed segments")
-                .font(.hkMeta.monospacedDigit())
+    /// The chosen engine can't run until its model is on this Mac.
+    private var needsModel: Bool {
+        switch workspace.engine {
+        case .parakeet: !model.parakeet.isDownloaded
+        case .whisperKit: !whisper.selectedModelIsDownloaded
+        case .apple: false
+        }
+    }
+
+    /// The line under the headline: what is happening, or what to do next.
+    private var bandDetail: String {
+        if isBusy, let currentStatus { return currentStatus }
+        if let dropNote { return dropNote }
+        guard workspace.selectedURL == nil || !currentText.isEmpty else {
+            return needsModel ? "Ready once the speech model below is downloaded." : "Ready to transcribe on this Mac."
+        }
+        return currentStatus ?? "Get text and subtitles, made on this Mac. M4A, MP3, WAV, MOV and more."
+    }
+
+    /// Audio and video. A file macOS knows as something else is turned away at the drop.
+    private static func isRecording(_ url: URL) -> Bool {
+        guard url.isFileURL else { return false }
+        guard let type = UTType(filenameExtension: url.pathExtension), !type.isDynamic else { return !url.hasDirectoryPath }
+        return type.conforms(to: .audiovisualContent)
+    }
+
+    // MARK: Engine
+
+    /// Who does the transcribing, in one line, and under it what that means.
+    private var engineBar: some View {
+        @Bindable var whisper = model.whisperFileTranscriber
+        let isLocked = isBusy || !currentText.isEmpty
+        return VStack(alignment: .leading, spacing: Theme.s3) {
+            HStack(spacing: Theme.s2) {
+                MenuPicker(selection: Binding(get: { workspace.engine }, set: { workspace.engine = $0 }),
+                           options: FileTranscriptionEngine.allCases.map { ($0, $0.rawValue) },
+                           width: Theme.menuWidthCompact)
+                    .disabled(isLocked)
+                    .accessibilityLabel("Speech engine")
+                switch workspace.engine {
+                case .parakeet:
+                    // English is all it speaks, so there is nothing to choose.
+                    if !isLocked, !model.parakeet.isDownloaded { parakeetSetup }
+                case .apple:
+                    LanguageButton(selection: Binding(get: { model.dictationLanguage },
+                                                      set: { model.dictationLanguage = $0 }))
+                        .disabled(isBusy)
+                case .whisperKit:
+                    MenuPicker(selection: $whisper.selectedLanguage,
+                               options: WhisperKitLanguage.options.map { ($0.identifier, $0.name) },
+                               width: Theme.menuWidthCompact)
+                        .disabled(isBusy)
+                        .accessibilityLabel("Language")
+                    MenuPicker(selection: $whisper.selectedVariant,
+                               options: WhisperModelVariant.allCases.map { ($0, $0.title) },
+                               width: Theme.menuWidthCompact)
+                        .disabled(isBusy)
+                        .accessibilityLabel("Model")
+                    if whisper.selectedModelIsDownloaded {
+                        Button("Remove model") { whisper.removeSelectedModel() }
+                            .buttonStyle(DestructiveButtonStyle())
+                            .disabled(isBusy)
+                    } else if !whisper.isDownloading {
+                        Button("Download") { whisper.downloadSelectedModel() }
+                            .buttonStyle(PrimaryButtonStyle())
+                            .disabled(isBusy)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            if workspace.engine == .whisperKit, whisper.isDownloading {
+                HStack(spacing: Theme.s3) {
+                    ProgressView(value: whisper.downloadProgress)
+                        .tint(Theme.signal)
+                        .accessibilityLabel("Downloading local speech model")
+                    Text(whisper.downloadProgressDescription)
+                        .font(.hkCaption.monospacedDigit())
+                        .foregroundStyle(Theme.ink2)
+                    Button("Cancel") { whisper.cancelDownload() }
+                        .buttonStyle(SecondaryButtonStyle())
+                        .disabled(whisper.status == "Cancelling model download…")
+                }
+            }
+            Text(!currentText.isEmpty && !isBusy
+                 ? "Close the open transcript to use another engine. It stays in Transcripts."
+                 : engineDetail)
+                .font(.hkCaption)
                 .foregroundStyle(Theme.ink3)
-        } content: {
-            VStack(alignment: .leading, spacing: 0) {
-                TextEditor(text: transcriptBinding)
-                    .font(.hkBody)
-                    .lineSpacing(Theme.leading)
-                    .scrollContentBackground(.hidden)
-                    .frame(minHeight: Theme.editorTall)
-                    .disabled(isBusy)
-                    .padding(Theme.s3)
-                    .accessibilityLabel("File transcript")
-                    .accessibilityHint("Edit the transcript. Subtitle exports keep the original wording and timing; Save text includes your edits.")
-                RowDivider()
-                HStack(spacing: Theme.s2) {
-                    Text(exportMessage ?? (currentCues.isEmpty
-                         ? "Edits save as you type."
-                         : "Subtitle files keep the original wording and timing. Copy and Save text include your edits."))
-                        .font(.hkCaption)
-                        .foregroundStyle(Theme.ink3)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer()
-                    CopyButton {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(currentText, forType: .string)
-                    }
-                    .disabled(isBusy)
-                    Button("SRT") { save(content: SubtitleFormatter.srt(currentCues), fileExtension: "srt", type: UTType(filenameExtension: "srt") ?? .plainText) }
-                        .buttonStyle(SecondaryButtonStyle())
-                        .disabled(currentCues.isEmpty)
-                        .help("Export SRT subtitles")
-                    Button("WebVTT") { save(content: SubtitleFormatter.vtt(currentCues), fileExtension: "vtt", type: UTType(filenameExtension: "vtt") ?? .plainText) }
-                        .buttonStyle(SecondaryButtonStyle())
-                        .disabled(currentCues.isEmpty)
-                        .help("Export WebVTT subtitles")
-                    Button("Save text…", icon: .download) { save(content: currentText, fileExtension: "txt", type: .plainText) }
-                        .buttonStyle(PrimaryButtonStyle())
-                }
-                .padding(.horizontal, Theme.rowPaddingH)
-                .padding(.vertical, Theme.s3)
-            }
-            .surface(.lifted)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .reveal(1)
     }
 
-    private var recentSessionsCard: some View {
-        PageSection("Recent") {
-                if !historySessions.isEmpty {
-                    SearchField(prompt: "Search", text: $historySearch,
-                                accessibilityLabel: "Search file transcripts")
+    // MARK: Transcript
+
+    private var transcript: some View {
+        VStack(alignment: .leading, spacing: Theme.s4) {
+            SectionTitle(workspace.activeSourceName ?? "Transcript") {
+                Text(workspace.engine == .parakeet ? "No subtitle timing with Parakeet"
+                     : currentCues.count == 1 ? "1 timed segment" : "\(currentCues.count) timed segments")
+                    .font(.hkMeta.monospacedDigit())
+                    .foregroundStyle(Theme.ink3)
+                if !isBusy {
+                    Button("Close transcript", icon: .close) { clearTranscript() }
+                        .buttonStyle(IconButtonStyle())
+                        .help("Put the open transcript away. It stays in Transcripts.")
                 }
-                if !historySessions.isEmpty || model.fileTranscriptionHistoryArchiveUnreadable {
-                    Menu {
-                        Button(!model.fileTranscriptionHistoryArchiveUnreadable ? "Delete all…" : "Remove unreadable archive…",
-                               role: .destructive) { confirmClearHistory = true }
-                    } label: {
-                        Glyph(.more)
-                    }
-                    .menuStyle(.button)
-                    .buttonStyle(IconButtonStyle())
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .help("More")
+            }
+            GrowingEditor(text: transcriptBinding, font: .hkRecord, lineSpacing: Theme.readingLeading,
+                          label: "File transcript",
+                          hint: "Edit the transcript. Subtitle exports keep the original wording and timing; Save text includes your edits.")
+                .disabled(isBusy)
+            HStack(spacing: Theme.s2) {
+                Button("Save text…", icon: .download) { save(content: currentText, fileExtension: "txt", type: .plainText) }
+                    .buttonStyle(PrimaryButtonStyle())
+                CopyButton {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(currentText, forType: .string)
                 }
+                .disabled(isBusy)
+                Button("SRT") { save(content: SubtitleFormatter.srt(currentCues), fileExtension: "srt", type: UTType(filenameExtension: "srt") ?? .plainText) }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .disabled(currentCues.isEmpty)
+                    .help(currentCues.isEmpty ? "This transcript has no subtitle timing" : "Export SRT subtitles")
+                Button("WebVTT") { save(content: SubtitleFormatter.vtt(currentCues), fileExtension: "vtt", type: UTType(filenameExtension: "vtt") ?? .plainText) }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .disabled(currentCues.isEmpty)
+                    .help(currentCues.isEmpty ? "This transcript has no subtitle timing" : "Export WebVTT subtitles")
+                Text(exportMessage ?? (currentCues.isEmpty
+                     ? "Edits save as you type."
+                     : "Subtitles keep the original wording and timing."))
+                    .font(.hkCaption)
+                    .foregroundStyle(Theme.ink3)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, Theme.s1)
+            }
+        }
+        .padding(.top, Theme.s5)
+        .overlay(alignment: .top) { RowDivider() }
+        .transition(.opacity)
+    }
+
+    // MARK: Transcripts
+
+    private var recentSessions: some View {
+        PageSection("Transcripts") {
+            if !historySessions.isEmpty {
+                SearchField(prompt: "Search", text: $historySearch,
+                            accessibilityLabel: "Search file transcripts")
+            }
+            if !historySessions.isEmpty || model.fileTranscriptionHistoryArchiveUnreadable {
+                Menu {
+                    Button(!model.fileTranscriptionHistoryArchiveUnreadable ? "Delete all…" : "Remove unreadable archive…",
+                           role: .destructive) { confirmClearHistory = true }
+                } label: {
+                    Glyph(.more)
+                }
+                .menuStyle(.button)
+                .buttonStyle(IconButtonStyle())
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("More")
+            }
         } content: {
             if let message = model.fileTranscriptionHistoryMessage {
                 let failed = model.fileTranscriptionHistoryArchiveUnreadable || message.hasPrefix("Couldn’t")
@@ -367,43 +398,58 @@ struct FileTranscriptionView: View {
                                : "Search by file name or words in the transcript.")
             } else {
                 ListGroup {
-                    ForEach(filteredSessions) { session in
-                        ListRow {
-                            Button { restore(session) } label: {
-                                HStack(alignment: .firstTextBaseline, spacing: Theme.s4) {
-                                    VStack(alignment: .leading, spacing: Theme.s0) {
-                                        Text(session.sourceName).font(.hkRowTitle).lineLimit(1)
-                                        Text(session.text).font(.hkCallout).foregroundStyle(Theme.ink2).lineLimit(1)
-                                    }
-                                    Spacer(minLength: Theme.s2)
-                                    Text(session.createdAt.formatted(date: .abbreviated, time: .shortened))
-                                        .font(.hkSubhead.monospacedDigit())
-                                        .foregroundStyle(Theme.ink3)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .help("Open this transcript")
-                        } actions: {
-                            Button("Delete \(session.sourceName)", icon: .trash) { delete(session) }
-                                .buttonStyle(IconButtonStyle())
-                                .help("Delete")
-                        }
-                        .contextMenu {
-                            Button("Open", systemImage: "doc.text") { restore(session) }
-                            Button("Copy text", systemImage: "doc.on.doc") {
-                                NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString(session.text, forType: .string)
-                            }
-                            Divider()
-                            Button("Delete", systemImage: "trash", role: .destructive) { delete(session) }
-                        }
-                        .accessibilityAction(named: "Delete") { delete(session) }
-                    }
+                    ForEach(filteredSessions) { session in sessionRow(session) }
                 }
             }
         }
+    }
+
+    /// The day in the margin, the recording's name, how it opens, and how long it runs.
+    private func sessionRow(_ session: FileTranscriptionSession) -> some View {
+        ListRow {
+            Button { restore(session) } label: {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.s4) {
+                    Text(session.createdAt.formatted(.dateTime.day().month(.abbreviated)))
+                        .font(.hkCaption.monospacedDigit())
+                        .foregroundStyle(Theme.ink3)
+                        .lineLimit(1)
+                        .frame(width: Theme.timeMargin, alignment: .leading)
+                        .help(session.createdAt.formatted(date: .complete, time: .shortened))
+                    VStack(alignment: .leading, spacing: Theme.s1) {
+                        Text(session.sourceName)
+                            .font(.hkRecord)
+                            .foregroundStyle(session.id == workspace.activeSessionID ? Theme.signal : Theme.ink)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Text(session.text).font(.hkCallout).foregroundStyle(Theme.ink2).lineLimit(1)
+                    }
+                    Spacer(minLength: Theme.s2)
+                    if let last = session.cues.last {
+                        Text(MeetingDigest.lengthLabel(last.start + last.duration))
+                            .font(.hkCaption.monospacedDigit())
+                            .foregroundStyle(Theme.ink3)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Open this transcript")
+        } actions: {
+            Button("Delete \(session.sourceName)", icon: .trash) { delete(session) }
+                .buttonStyle(IconButtonStyle())
+                .help("Delete")
+        }
+        .contextMenu {
+            Button("Open", systemImage: "doc.text") { restore(session) }
+            Button("Copy text", systemImage: "doc.on.doc") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(session.text, forType: .string)
+            }
+            Divider()
+            Button("Delete", systemImage: "trash", role: .destructive) { delete(session) }
+        }
+        .accessibilityAction(named: "Delete") { delete(session) }
     }
 
     private func startTranscription() {
@@ -461,7 +507,6 @@ struct FileTranscriptionView: View {
     private func restore(_ session: FileTranscriptionSession) {
         guard !isBusy, workspace.activeSessionID != session.id else { return }
         guard persistActiveSession(switchingTo: session.id) else { return }
-        workspace.isCleared = false
         workspace.engine = session.engine
         workspace.selectedURL = nil
         workspace.activeSessionID = session.id
@@ -508,7 +553,6 @@ struct FileTranscriptionView: View {
 
     private func resetTranscript() {
         pendingSaveTask?.cancel()
-        workspace.isCleared = true
         workspace.activeSessionID = nil
         workspace.activeSourceName = nil
         workspace.activeLanguageIdentifier = ""
@@ -539,12 +583,12 @@ struct FileTranscriptionView: View {
 
     private func selectFile(_ url: URL) {
         guard url.isFileURL, !isBusy else { return }
+        dropNote = nil
         FileTranscriptionSourceSwitchGate.run(
             saveCurrentSession: { persistActiveSession() },
             switchSource: {
                 resetTranscript()
-                workspace.isCleared = false
-                workspace.selectedURL = url
+                        workspace.selectedURL = url
             })
     }
 

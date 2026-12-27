@@ -18,9 +18,11 @@ enum Theme {
     static let s8: CGFloat = 64
 
     // MARK: Layout roles (what the spacing steps are for, so every page uses the same ones)
-    static let pageGutter: CGFloat = 40      // page column inset from the sheet's sides
-    static let pageTop: CGFloat = 40         // sheet top → page title
-    static let stageTop = s5                 // sheet top → a stage that opens the page
+    static let pageGutter: CGFloat = 44      // words on the sheet ↔ its sides; the band's words share it
+    static let pageTop: CGFloat = 40         // sheet top → title, on a page that keeps its title on paper (the lab)
+    static let sheetTop: CGFloat = 34        // sheet top → the first line on it
+    static let bandFoot: CGFloat = 30        // the band's words ↔ the sheet's edge
+    static let splitGap: CGFloat = 52        // two columns side by side on the sheet
     static let pageBottom = s6
     static let headerGap = s6                // page header → first section
     static let sectionGap = s5               // between sections on a page
@@ -38,9 +40,11 @@ enum Theme {
     static let figureGap: CGFloat = 6        // figure ↔ its unit label, title ↔ hero line
 
     static let leading: CGFloat = 3          // extra line spacing for reading text and transcripts
+    static let readingLeading: CGFloat = 6   // and for the serif record
 
     // MARK: Radii (R1 sheet, R2 card, R3 inner/row, R4 small, RC control; pills use Capsule)
-    static let r1: CGFloat = 18              // the sheet and the stages on it
+    static let sheetRadius: CGFloat = 20     // the sheet's two top corners
+    static let r1: CGFloat = 18              // a stage of its own: setup, About, the profile card
     static let r2: CGFloat = 14
     static let r3: CGFloat = 8
     static let r4: CGFloat = 4
@@ -67,18 +71,20 @@ enum Theme {
     static let rowMinHeight: CGFloat = 64    // settings row: label + description + control
     static let optionCardHeight: CGFloat = 136 // selectable option cards (Style, Transforms)
     static let editorShort: CGFloat = 72     // inline editors: minimum heights…
-    static let editorMedium: CGFloat = 140
     static let editorTall: CGFloat = 220
     static let editorShortMax: CGFloat = 120 // …and the heights they stop growing at
-    static let editorTallMax: CGFloat = 260
     static let textEditorInset: CGFloat = 5  // NSTextView's own line-fragment padding, matched by placeholders
-    static let notesMinHeight: CGFloat = 280 // meeting notes list + editor, in the shortest window
-    static let homeStageHeight: CGFloat = 272 // Home's stage above its figures
-    static let headline: CGFloat = 58        // type size of Home's line; it steps down to fit
-    static let headlineHeight: CGFloat = 70  // its slot, whatever size fits, so nothing below moves
-    static let fileStageHeight: CGFloat = 248 // the Files drop zone
-    static let recorderHeight: CGFloat = 92  // the meeting recorder's words, so starting doesn't move the page
-    static let shareBar: CGFloat = 8         // a bar in a chart of shares
+    static let silkHeight: CGFloat = 330     // the silk across the top of the window; the sheet covers what it doesn't need
+    static let bandShort: CGFloat = 168      // window top → sheet, on a page that opens with a title…
+    static let bandHome: CGFloat = 322       // …with Home's line…
+    static let bandInsights: CGFloat = 300   // …with the word count…
+    static let bandFiles: CGFloat = 330      // …with the drop zone…
+    static let bandRecording: CGFloat = 232  // …and with the meeting clock
+    static let bandShare: CGFloat = 0.42     // the most of a short window a band may take
+    static let headline: CGFloat = 78        // type size of Home's line; it steps down to fit
+    static let yearHeight: CGFloat = 176     // the year drawn as one voice
+    static let shareBar: CGFloat = 20        // the bar that splits your words by app
+    static let cursorBar = CGSize(width: 3, height: 20) // the lit cursor beside the page you are on
     static let shadowRoom = s3               // space a scroll view leaves its cards' shadows
     static let washHeight: CGFloat = 260     // the silk behind a page title
     static let meterWidth: CGFloat = 120     // inline level meters
@@ -99,15 +105,21 @@ enum Theme {
     static let brandMark: CGFloat = 22       // the mark beside the wordmark
     static let iconColumn: CGFloat = 20      // fixed slot so labels beside icons line up
     static let iconTile: CGFloat = 32        // tinted square behind a notice glyph
+    static let appTileSmall: CGFloat = 20    // the app a dictation went into, beside its line
     static let emptyTile: CGFloat = 56       // the lifted tile an empty state's glyph sits on
 
     // MARK: Widths (W)
     static let pageWidth: CGFloat = 1040
     static let homeWidth: CGFloat = 1040     // Shared maximum width for every hub page
     static let sideColumn: CGFloat = 280     // side card beside a home-width column
+    static let railWidth: CGFloat = 270      // a list down the sheet's left side: transforms, minutes
+    static let recordColumn: CGFloat = 190   // Home's figures, down the sheet's right side
+    static let timeMargin: CGFloat = 62      // times and dates hung in the margin beside a record
+    static let narrowWindow: CGFloat = 1140  // below this, side columns fold into the page
+    static let windowSize = CGSize(width: 1240, height: 860) // the first time it opens
     static let sidebarWidth: CGFloat = 216
     static let sidebarCollapsedWidth: CGFloat = 68
-    static let settingsNavWidth: CGFloat = 176
+    static let settingsNavWidth: CGFloat = 160
     static let menuWidth: CGFloat = 196
     static let menuWidthCompact: CGFloat = 160 // menus that share a line with a field
     static let buttonMinWidth: CGFloat = 96  // trailing buttons in a settings column
@@ -129,7 +141,6 @@ enum Theme {
     // Color: warm paper and ink, each with a dark counterpart
     // Fog & sage: cool fog surfaces, charcoal text, one calm sage signal.
     static let paper = dynamic(light: 0xEBEFEC, dark: 0x0F1311)       // window + sidebar
-    static let paperLit = dynamic(light: 0xF1F3F1, dark: 0x121614)    // the top of the window, nearer the light
     static let sheet = dynamic(light: 0xF8FAF8, dark: 0x171C1A)       // the page
     static let card = dynamic(light: 0xFFFFFF, dark: 0x1F2523)        // lifted off the page: words, lists, controls
     static let well = dynamic(light: 0xF2F4F2, dark: 0x252C29)        // pressed into a card or the page
@@ -164,7 +175,7 @@ enum Theme {
     static let liftFar = dynamic(light: 0x18201C, lightAlpha: 0.08, dark: 0x000000, darkAlpha: 0.32)
     static let cardEdge = dynamic(light: 0x18201C, lightAlpha: 0.09, dark: 0xE9EEEB, darkAlpha: 0.06)
     static let cardEdgeLit = dynamic(light: 0x18201C, lightAlpha: 0.05, dark: 0xE9EEEB, darkAlpha: 0.13)
-    static let sheetShadow = dynamic(light: 0x18201C, lightAlpha: 0.10, dark: 0x000000, darkAlpha: 0.35)
+    static let sheetShadow = fixed(0x040A07).opacity(0.55)            // the sheet's, up onto the stage
 
     // Stage: the dark panel your voice appears on, the same in light and dark. Lit from the right,
     // where the silk folds. Controls and text on it always use the dark palette (`View.stage`).
@@ -173,12 +184,20 @@ enum Theme {
     static let stageLow = fixed(0x121916)
     static let stageShadow = dynamic(light: 0x121916, lightAlpha: 0.30, dark: 0x000000, darkAlpha: 0.40)
     static let stageInk = fixed(0xF1F4F2)
-    static let stageInk2 = fixed(0xB2BFB8)
+    static let stageInk2 = fixed(0xB9C7C0)
     static let stageAlert = fixed(0xF0B2AA)                            // an error on a stage
     static let stageEdge = stageInk.opacity(0.06)
     static let stageEdgeLit = stageInk.opacity(0.18)
     static let stageRule = stageInk.opacity(0.10)
-    static let stageStrip = fixed(0x0C120F).opacity(0.30)              // the figures along its foot
+    static let stageHover = stageInk.opacity(0.07)                     // a sidebar row under the pointer
+    static let stageGhost = stageInk.opacity(0.10)                     // the second button on a stage, and its fields
+    static let stageCursor = fixed(0xE9F6EF)                           // the lit cursor
+    /// The window itself: the same light as a stage, falling from the top right.
+    static let windowHigh = dynamic(light: 0x33574A, dark: 0x27463A)
+    static let windowMid = dynamic(light: 0x1F322A, dark: 0x16241E)
+    static let windowLow = dynamic(light: 0x131C18, dark: 0x0C1210)
+    static let windowDeep = dynamic(light: 0x0E1512, dark: 0x090E0C)
+    static let sheetEdge = dynamic(light: 0xFFFFFF, lightAlpha: 0.55, dark: 0xE9EEEB, darkAlpha: 0.13)
     static let creamHigh = fixed(0xFBFDFB)                             // the button and keys on a stage
     static let creamLow = fixed(0xE1EAE5)
     static let creamEdge = fixed(0x8FAA9C)                             // the side of a raised key
@@ -206,7 +225,6 @@ enum Theme {
 
     // Hero: the floating pill's deep fog-green, and the sage and fog light on dark surfaces.
     static let heroBase = dynamic(light: 0x18201C, dark: 0x0E1311)
-    static let heroInk = dynamic(light: 0xF1F4F2, dark: 0xE9EEEB)
     static let heroGlow = dynamic(light: 0x7FB39C, dark: 0x7FB39C)    // sage, lit for a dark surface
     static let heroMist = dynamic(light: 0x8FA7B4, dark: 0x7F97A4)    // fog, never used as an accent
 
@@ -265,18 +283,23 @@ enum Theme {
 /// full-window app, so every view uses these steps instead of system text styles.
 extension Font {
     // Display (New York serif): titles and figures
-    static let hkFigureHero = Font.display(84)                          // the one figure on a stage (Insights)
-    static let hkClock = Font.display(60)                               // the meeting clock
-    static let hkPageTitle = Font.display(42)                           // page titles
+    static let hkFigureHero = Font.display(128)                         // the one figure on the stage (Insights)
+    static let hkClock = Font.display(92)                               // the meeting clock
+    static let hkStageLine = Font.display(68)                           // a stage that is the page: "Drop a recording."
+    static let hkPageTitle = Font.display(50)                           // page titles
+    static let hkDocTitle = Font.display(46)                            // a meeting's title, a dictionary letter
+    static let hkProof = Font.display(42)                               // the sentence Style marks up
     static let hkStageTitle = Font.display(38)                          // a stage's line: "Drop a recording here"
-    static let hkFigureXL = Font.display(36)                            // the figure on a metric card
+    static let hkFigureXL = Font.display(44)                            // a figure in a row of figures
     static let hkTitle1 = Font.display(30)                              // onboarding steps, the word being trained
     static let hkFigureM = Font.display(28)                             // stat figures beside a label
     static let hkSheetTitle = Font.display(26)                          // modal sheet titles, hero metrics
-    static let hkFigureStrip = Font.display(27)                         // the figures along a stage's foot
+    static let hkFigureStrip = Font.display(34)                         // the figures beside Home's record
     static let hkDisplayBand = Font.display(24)                         // section titles, banner titles
     static let hkTitle2 = Font.display(22)                              // card titles, large values
     static let hkCardTitle = Font.display(20)                           // option-card and empty-state titles
+    static let hkReading = Font.display(22)                             // a meeting's summary, a rewritten sentence
+    static let hkRecord = Font.display(20)                              // what you said, wherever it is on the record
     static let hkDisplayS = Font.display(18)                            // small serif labels
     static let hkQuote = Font.display(16)                               // quoted samples
 
@@ -285,7 +308,6 @@ extension Font {
     static let hkHeadline = Font.system(size: 16, weight: .semibold)    // emphasised row titles
     static let hkRowTitle = Font.system(size: 16, weight: .medium)      // settings and list row labels
     static let hkBody = Font.system(size: 16)                           // reading text, list rows
-    static let hkTranscript = Font.system(size: 17)                     // the live transcript
     static let hkCallout = Font.system(size: 15)                        // row descriptions, secondary text
     static let hkControl = Font.system(size: 15, weight: .medium)       // buttons, menus, tabs
     static let hkNav = Font.system(size: 15)                            // sidebar and settings nav rows
@@ -420,6 +442,16 @@ extension View {
         }
     }
 
+    /// The soft fill behind a row on paper under the pointer. It reaches past the words on both
+    /// sides, so they keep the page's edge.
+    func hoverFill(_ isOn: Bool) -> some View {
+        background {
+            RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous)
+                .fill(isOn ? Theme.rowHover : .clear)
+                .padding(.horizontal, -Theme.rowPaddingH)
+        }
+    }
+
     /// A full-width card: `cardPadding` inside, `r2` corners.
     func card(padding: CGFloat = Theme.cardPadding, style: SurfaceStyle = .lifted) -> some View {
         self.padding(padding)
@@ -517,6 +549,32 @@ struct StageButtonStyle: ButtonStyle {
                                           startPoint: .top, endPoint: .bottom))
                     .shadow(color: .black.opacity(hovering ? 0.45 : 0.32), radius: hovering ? 10 : 7, y: hovering ? 6 : 4)
             }
+            .opacity(isEnabled ? 1 : 0.55)
+            .contentShape(shape)
+            .scaleEffect(Theme.pressed(configuration.isPressed, reduceMotion: reduceMotion))
+            .onHover { hovering = $0 }
+            .animation(Theme.snappy, value: configuration.isPressed)
+            .animation(Theme.fade, value: hovering)
+    }
+}
+
+/// The second button on a stage: a pane of the stage's own light.
+struct StageGhostButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.stageControlRadius, style: .continuous)
+        configuration.label
+            .font(.hkControl)
+            .foregroundStyle(Theme.stageInk)
+            .hushIconSize(Theme.iconM)
+            .hushIconHover(hovering && isEnabled)
+            .padding(.horizontal, Theme.s4 + Theme.s0)
+            .frame(height: Theme.stageButton)
+            .background(Theme.stageInk.opacity(hovering && isEnabled ? 0.17 : 0.10), in: shape)
+            .overlay(shape.strokeBorder(Theme.stageRule, lineWidth: Theme.hairlineWidth))
             .opacity(isEnabled ? 1 : 0.55)
             .contentShape(shape)
             .scaleEffect(Theme.pressed(configuration.isPressed, reduceMotion: reduceMotion))
@@ -731,62 +789,5 @@ struct SectionLabel: View {
         Text(title)
             .font(.hkCaption.weight(.medium))
             .foregroundStyle(Theme.ink2)
-    }
-}
-
-/// GitHub-style grid of the last few weeks; darker cells mean more dictations that day.
-struct ActivityHeatmap: View {
-    /// Dictations per day, keyed by the start of the day.
-    var counts: [Date: Int]
-    var weeks = 12
-    var now = Date()
-    /// Chart geometry: twelve compact weeks fit beside a stat, so cells are their own measure.
-    private static let cell: CGFloat = 10
-    private static let gap: CGFloat = 3
-    private static let radius: CGFloat = 2
-
-    init(entries: [DictationHistoryEntry], weeks: Int = 12, now: Date = Date()) {
-        counts = Dictionary(grouping: entries) { Calendar.current.startOfDay(for: $0.createdAt) }.mapValues(\.count)
-        self.weeks = weeks
-        self.now = now
-    }
-
-    init(counts: [Date: Int], weeks: Int = 12, now: Date = Date()) {
-        self.counts = counts
-        self.weeks = weeks
-        self.now = now
-    }
-
-    var body: some View {
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: now)
-        // Columns are weeks ending with the current one; rows are weekdays from the locale's first day.
-        let weekdayOffset = (calendar.component(.weekday, from: today) - calendar.firstWeekday + 7) % 7
-        let lastColumnStart = calendar.date(byAdding: .day, value: -weekdayOffset, to: today) ?? today
-        let maxCount = max(1, counts.values.max() ?? 1)
-
-        HStack(spacing: Self.gap) {
-            ForEach(0..<weeks, id: \.self) { column in
-                VStack(spacing: Self.gap) {
-                    ForEach(0..<7, id: \.self) { row in
-                        let start = calendar.date(byAdding: .day, value: (column - weeks + 1) * 7, to: lastColumnStart) ?? today
-                        let day = calendar.date(byAdding: .day, value: row, to: start) ?? today
-                        let count = counts[day] ?? 0
-                        RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
-                            .fill(day > today ? Color.clear
-                                  : count == 0 ? Theme.hairline
-                                  : Theme.signal.opacity(0.3 + 0.7 * Double(count) / Double(maxCount)))
-                            .frame(width: Self.cell, height: Self.cell)
-                            .help(day > today ? "" : "\(day.formatted(date: .abbreviated, time: .omitted)): \(count) dictation\(count == 1 ? "" : "s")")
-                            .accessibilityElement()
-                            .accessibilityHidden(day > today)
-                            .accessibilityLabel("\(day.formatted(date: .long, time: .omitted)): \(count) dictation\(count == 1 ? "" : "s")")
-                    }
-                }
-                .reveal(column / 2, distance: 4) // the weeks fill in left to right
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Dictation activity for the last \(weeks) weeks")
     }
 }

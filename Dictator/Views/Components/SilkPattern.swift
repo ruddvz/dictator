@@ -103,7 +103,22 @@ extension SilkPattern {
              spread: 0.28, foldTurns: 1.2, foldPhase: 1.4, twist: 0.7, width: 0.8),
     ])
 
-    /// Behind every page title: a single band in the accent, dissolving into the sheet.
+    /// Across the top of the window, behind the sidebar and every page's title: quiet where the
+    /// words are, folding into light at the right. The sheet lies over the lower half on most pages,
+    /// so the folds sit high.
+    static let window = SilkPattern(threads: 74, bands: [
+        Band(tint: .glow, stops: stops((0, 0.10), (0.3, 0.13), (0.6, 0.40), (0.85, 0.55), (1, 0.34)),
+             centre: 0.38, sway: 0.15, swayTurns: 0.62, swayPhase: 2.5,
+             spread: 0.38, foldTurns: 0.72, foldPhase: 2.3, twist: 0.75, width: 0.75),
+        Band(tint: .pale, stops: stops((0, 0), (0.44, 0), (0.68, 0.34), (0.86, 0.60), (1, 0.30)),
+             centre: 0.36, sway: 0.12, swayTurns: 0.62, swayPhase: 2.35,
+             spread: 0.15, foldTurns: 0.9, foldPhase: 2.0, twist: 0.6, width: 0.7),
+        Band(tint: .mist, stops: stops((0, 0.05), (0.5, 0.10), (1, 0.30)),
+             centre: 0.28, sway: 0.18, swayTurns: 0.5, swayPhase: 4.2,
+             spread: 0.24, foldTurns: 0.66, foldPhase: 0.6, twist: 1, width: 0.7),
+    ])
+
+    /// Behind a title that sits on paper: a single band in the accent, dissolving into the sheet.
     static let page = SilkPattern(threads: 44, bands: [
         Band(tint: .signal, stops: stops((0, 0), (0.35, 0), (0.75, 0.30), (1, 0.22)),
              centre: 0.28, sway: 0.14, swayTurns: 0.7, swayPhase: 3,
