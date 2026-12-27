@@ -60,11 +60,11 @@ function lockup(x, y, h, ink, bowl, art) {
 
 /** The logo on the stage, the silk starting where the wordmark ends. */
 const banner = (w, h, radius = 0) => {
-  const mark = h * 0.25, left = w * 0.07, top = h * 0.29
+  const mark = w * 0.094, left = w * 0.07, top = h * 0.5 - mark * 0.88
   return svg(w, h, `<defs>${stage}<clipPath id="edge"><rect width="${w}" height="${h}" rx="${radius}"/></clipPath></defs>
 <g clip-path="url(#edge)"><rect width="${w}" height="${h}" fill="url(#stage)"/><g transform="translate(${w * 0.32} 0)">${threads(home, 84, w * 0.68, h, w / 1000)}</g></g>
 ${lockup(left, top, mark, '#F1F4F2', null, true).body}
-${type('tagline', left, top + mark + h * 0.2, h * 0.085, '#B2BFB8')}`)
+${type('tagline', left, top + mark * 1.8, mark * 0.34, '#B2BFB8')}`)
 }
 
 /** The disk image window: Dictator on the left, Applications on the right (make-dmg.sh places them). */
