@@ -224,6 +224,18 @@ private struct DictatorMenu: View {
 
         Divider()
 
+        if !lastText.isEmpty {
+            Section("Last Dictation") {
+                Button("Paste Again") {
+                    Task { await model.pasteLastDictationAgain() }
+                }
+                Button("Copy") {
+                    model.copyDictationText()
+                }
+            }
+            Divider()
+        }
+
         // 3. Submenus, each with its current choice in the title
         Menu("Microphone: \(microphoneName)") {
             Picker("Microphone", selection: Binding(get: { model.audio.selectedDeviceID },
@@ -292,17 +304,6 @@ private struct DictatorMenu: View {
         if model.canRecoverLastRecording {
             Button("Recover Last Recording") {
                 Task { await model.recoverLastRecording() }
-            }
-        }
-
-        if !lastText.isEmpty {
-            Section("Last Dictation") {
-                Button("Paste Again") {
-                    Task { await model.pasteLastDictationAgain() }
-                }
-                Button("Copy") {
-                    model.copyDictationText()
-                }
             }
         }
 

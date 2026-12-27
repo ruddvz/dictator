@@ -183,7 +183,10 @@ enum Theme {
     static let creamLow = fixed(0xE1EAE5)
     static let creamEdge = fixed(0x8FAA9C)                             // the side of a raised key
     static let creamInk = fixed(0x1B2722)
-    /// The pill and its cards: a piece of the stage, floating over other apps.
+    // The pill's own body, a shade livelier than its cards: it is small, and floats over anything.
+    static let pillHigh = fixed(0x24362E)
+    static let pillLow = fixed(0x101714)
+    /// The pill's cards and hints: a piece of the stage, floating over other apps.
     static let pillFill = LinearGradient(colors: [stageMid, stageLow], startPoint: .top, endPoint: .bottom)
     static let pillEdge = LinearGradient(colors: [stageInk.opacity(0.24), stageInk.opacity(0.09)],
                                          startPoint: .top, endPoint: .bottom)

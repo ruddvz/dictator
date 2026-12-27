@@ -1,5 +1,14 @@
 # Dictator progress
 
+## Completed: Silk pill, menu bar, and Dictator's voice (2026-12-27)
+
+- Pill: redrawn as `PillStage`, one stage behind every state. Three directions were compared first; see `docs/PILL_UX_ANALYSIS.md` › The Silk pill. Insertion code was not touched.
+- Menu bar: the icon has a shape per state, the menu opens on a card, submenus show their current value, and the last dictation is one click away. The old menu bar images are gone.
+- Voice: `Wording.swift` and `SpeakerRank.swift`; rules in `docs/DESIGN_SYSTEM.md` › Voice.
+- Style opens on a stage that strikes out what cleanup drops. Settings has a search field. Empty states and the profile popover were redrawn.
+- Checks: the pill's silk, cursor and clock, the icon shapes, the wording, ranks and settings search were compiled and tested on Linux. The rest was only type checked against stand-in frameworks. NOT done: an Xcode build, the full unit test run, and any look at the running app.
+- Next, on a Mac: `./Scripts/test.sh`, `./Scripts/install.sh`. Look at the pill over a light and a dark window in every state (hold fn, double-press, a meeting, cancel, a failed insert), its CPU use while listening, the menu card's width and highlight, the icon in a light and a dark menu bar, and the smallest window.
+
 ## Completed: logo and brand (2026-12-27)
 
 - New logo: a D made of a text cursor and a band of silk. Rules: `docs/DESIGN_SYSTEM.md` › Logo.

@@ -2,7 +2,8 @@
   <img src="docs/assets/brand/banner.png" alt="Dictator. Hold fn and talk." width="880">
   <h1>Dictator</h1>
   <p><strong>Hold <kbd>fn</kbd>. Speak. Your words appear in any Mac app.</strong><br>
-  A fast, private, open-source dictation app for macOS, and an alternative to Wispr Flow.</p>
+  A fast, private, open-source dictation app for macOS, and an alternative to Wispr Flow.<br>
+  <em>The only dictator that takes orders.</em></p>
   <p>
     <a href="https://github.com/ruddvz/dictator/releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/ruddvz/dictator?style=for-the-badge&label=Download&color=456F5C&labelColor=1B2722"></a>
     <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-D6ECE0?style=for-the-badge&labelColor=1B2722"></a>

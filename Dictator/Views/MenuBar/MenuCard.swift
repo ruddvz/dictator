@@ -50,7 +50,12 @@ struct MenuCard: View {
             ZStack {
                 LinearGradient(colors: [Theme.stageHigh, Theme.stageMid, Theme.stageLow],
                                startPoint: .topTrailing, endPoint: .bottomLeading)
-                if let silk { Image(nsImage: silk).resizable().opacity(0.55) }
+                if let silk {
+                    // Kept to the right, clear of the title.
+                    Image(nsImage: silk).resizable().opacity(0.45)
+                        .mask(LinearGradient(stops: [.init(color: .clear, location: 0.5), .init(color: .black, location: 0.8)],
+                                             startPoint: .leading, endPoint: .trailing))
+                }
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))

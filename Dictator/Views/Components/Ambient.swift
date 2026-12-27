@@ -31,8 +31,8 @@ final class VoiceSmoother {
 /// Dictator's voice form: one ribbon that rests as a thin breathing line and swells with speech.
 /// Not bouncing bars: Dictator also hears whispered and mouthed speech, so the form has to show
 /// "heard" clearly at whisper level. Thickness follows √-ish speech, so a whisper already opens
-/// the line. Used in the hub's toolbar and onboarding; the pill dresses the same shape as silk
-/// (`PillVoice`), and the hub's stages use the full silk (`SilkView`).
+/// the line. Used in the hub's toolbar and onboarding; the pill draws the voice as silk
+/// (`PillStage`), and the hub's stages use the full silk (`SilkView`).
 struct BreathRibbon: View {
     enum Mode: Equatable { case rest, live, waiting, working }
 
