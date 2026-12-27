@@ -1,33 +1,52 @@
 import AppKit
 import SwiftUI
 
+// MARK: - Voice smoothing
+
+/// Turns mic levels into a calm 0…1 voice, one step per frame. A class, so a `Canvas` can advance
+/// it while drawing without re-rendering its view.
+final class VoiceSmoother {
+    private var envelope = SpeechEnvelope()
+    private var target = 0.0
+    private var value = 0.0
+    private var lastFrame: TimeInterval?
+
+    func hear(_ level: Float, at time: TimeInterval = Date.timeIntervalSinceReferenceDate) {
+        target = Double(envelope.amount(for: level, at: time))
+    }
+
+    func settle() { target = 0 }
+
+    /// Eases toward the latest level: quick to rise with a syllable, slower to fall.
+    func advance(to time: TimeInterval) -> Double {
+        let dt = max(0, min(0.05, time - (lastFrame ?? time)))
+        lastFrame = time
+        value += (target - value) * min(1, (target > value ? 20 : 8) * dt)
+        return value
+    }
+}
+
 // MARK: - Breath ribbon
 
 /// Dictator's voice form: one ribbon that rests as a thin breathing line and swells with speech.
 /// Not bouncing bars: Dictator also hears whispered and mouthed speech, so the form has to show
 /// "heard" clearly at whisper level. Thickness follows √-ish speech, so a whisper already opens
-/// the line. Used in the floating pill and onboarding; the hub's stages use the silk (`SilkView`).
+/// the line. Used in the hub's toolbar and onboarding; the pill dresses the same shape as silk
+/// (`PillVoice`), and the hub's stages use the full silk (`SilkView`).
 struct BreathRibbon: View {
     enum Mode: Equatable { case rest, live, waiting, working }
 
     var level: Float = 0
     var mode: Mode
     var tint: Color = Theme.signal
-    /// Upper frame rate. The pill runs at 120 to follow syllables smoothly on ProMotion displays; ambient uses run slower.
+    /// Upper frame rate. 120 follows syllables smoothly on ProMotion displays; ambient uses run slower.
     var frameRate: Double = 120
     /// Stops the clock, for example while the window is hidden.
     var paused = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Per-frame smoothing state; a class so the Canvas can update it without re-rendering.
-    private final class Smoother {
-        var envelope = SpeechEnvelope()
-        var target: Double = 0
-        var value: Double = 0
-        var lastFrame: TimeInterval?
-    }
-    @State private var smoother = Smoother()
+    @State private var voice = VoiceSmoother()
 
     /// One resting breath, in seconds; the resting ribbon repeats exactly after it.
     static let restLoop: TimeInterval = 5
@@ -39,7 +58,7 @@ struct BreathRibbon: View {
         TimelineView(.animation(minimumInterval: 1 / frameRate, paused: paused || reduceMotion)) { context in
             let time = context.date.timeIntervalSinceReferenceDate
             Canvas { graphics, size in
-                let energy = mode == .live ? advance(to: time) : 0
+                let energy = mode == .live ? voice.advance(to: time) : 0
                 // Reduce Motion: nothing travels or pulses; the live voice level still shapes the line.
                 let flow = reduceMotion ? 0 : time
                 let fade = reduceMotion ? 0.78 : 1
@@ -47,29 +66,16 @@ struct BreathRibbon: View {
             }
         }
         .onChange(of: level) { _, newValue in
-            guard mode == .live else { return }
-            smoother.target = Double(smoother.envelope.amount(for: newValue, at: Date.timeIntervalSinceReferenceDate))
+            if mode == .live { voice.hear(newValue) }
         }
         .onChange(of: mode) { _, newMode in
-            if newMode == .rest {
-                smoother.target = 0
-            }
+            if newMode == .rest { voice.settle() }
         }
         // Already live when it appears (Home opened mid-dictation): start from the current level.
         .onAppear {
-            guard mode == .live else { return }
-            smoother.target = Double(smoother.envelope.amount(for: level, at: Date.timeIntervalSinceReferenceDate))
+            if mode == .live { voice.hear(level) }
         }
         .accessibilityHidden(true)
-    }
-
-    /// Eases toward the latest level: quick to rise with a syllable, slower to fall.
-    private func advance(to time: TimeInterval) -> Double {
-        let dt = min(0.05, time - (smoother.lastFrame ?? time))
-        smoother.lastFrame = time
-        let rate = smoother.target > smoother.value ? 20.0 : 8.0
-        smoother.value += (smoother.target - smoother.value) * min(1, rate * dt)
-        return smoother.value
     }
 
     // MARK: Shape
@@ -100,11 +106,14 @@ struct BreathRibbon: View {
             return min(1, resting + (1 - restThickness) * spoken * min(1, 0.85 * lobes) * taper)
         case .waiting, .working:
             // A bead of breath travels along the line: slower while waiting, brisker while working.
-            let speed = mode == .waiting ? 0.35 : 0.8
-            let position = (time * speed).truncatingRemainder(dividingBy: 1) * 1.4 - 0.2
-            let distance = (x - position) / 0.12
+            let distance = (x - bead(mode: mode, time: time)) / 0.12
             return resting + (mode == .waiting ? 0.25 : 0.45) * exp(-distance * distance) * taper
         }
+    }
+
+    /// Where the travelling bead is, 0 at the start of the line and 1 at its end; it runs a little past both.
+    static func bead(mode: Mode, time: TimeInterval) -> Double {
+        (time * (mode == .waiting ? 0.35 : 0.8)).truncatingRemainder(dividingBy: 1) * 1.4 - 0.2
     }
 
     /// Vertical drift of the ribbon's centre at `x`, as a fraction of half the height.
@@ -134,25 +143,30 @@ struct BreathRibbon: View {
         graphics.fill(path(in: size, energy: energy, mode: mode, time: time), with: fill)
     }
 
-    /// The ribbon's outline: along the top edge, back along the bottom, smoothed between samples.
-    /// `spread` scales the thickness, for the halo.
-    static func path(in size: CGSize, energy: Double, mode: Mode, time: TimeInterval,
-                     spread: Double = 1) -> Path {
+    /// The ribbon sampled along its length: its centre line, and how far each edge is from it.
+    /// `spread` scales the thickness, for the halo; `fill` is how much of the height a full voice takes.
+    static func edges(in size: CGSize, energy: Double, mode: Mode, time: TimeInterval,
+                      spread: Double = 1, fill: CGFloat = 0.86) -> [(centre: CGPoint, half: CGFloat)] {
         let samples = max(16, Int(size.width / 3))
         let half = size.height / 2
-        var top: [CGPoint] = [], bottom: [CGPoint] = []
-        top.reserveCapacity(samples + 1)
-        bottom.reserveCapacity(samples + 1)
-        for index in 0...samples {
+        return (0...samples).map { index in
             let x = Double(index) / Double(samples)
             let centre = half + CGFloat(spine(at: x, energy: energy, time: time)) * half
             let taper = CGFloat(sqrt(max(0, sin(.pi * x))))
-            let body = CGFloat(min(1, thickness(at: x, energy: energy, mode: mode, time: time) * spread)) * half * 0.86
-            let edge = min(half, max(0.75 * taper, body))
-            let px = CGFloat(x) * size.width
-            top.append(CGPoint(x: px, y: centre - edge))
-            bottom.append(CGPoint(x: px, y: centre + edge))
+            let body = CGFloat(min(1, thickness(at: x, energy: energy, mode: mode, time: time) * spread)) * half * fill
+            return (CGPoint(x: CGFloat(x) * size.width, y: centre), min(half, max(0.75 * taper, body)))
         }
+    }
+
+    /// The ribbon's outline: along the top edge, back along the bottom, smoothed between samples.
+    static func path(in size: CGSize, energy: Double, mode: Mode, time: TimeInterval,
+                     spread: Double = 1) -> Path {
+        outline(edges(in: size, energy: energy, mode: mode, time: time, spread: spread))
+    }
+
+    static func outline(_ edges: [(centre: CGPoint, half: CGFloat)]) -> Path {
+        let top = edges.map { CGPoint(x: $0.centre.x, y: $0.centre.y - $0.half) }
+        let bottom = edges.map { CGPoint(x: $0.centre.x, y: $0.centre.y + $0.half) }
         var path = Path()
         addSmooth(top, to: &path, startsPath: true)
         addSmooth(bottom.reversed(), to: &path, startsPath: false)
