@@ -186,6 +186,11 @@ enum Theme {
     // The pill's own body, a shade livelier than its cards: it is small, and floats over anything.
     static let pillHigh = fixed(0x24362E)
     static let pillLow = fixed(0x101714)
+    // The black and white pill.
+    static let monoHigh = fixed(0x1C1C1C)
+    static let monoLow = fixed(0x050505)
+    static let monoGlow = fixed(0x9A9A9A)
+    static let monoInk = fixed(0xFFFFFF)
     /// The pill's cards and hints: a piece of the stage, floating over other apps.
     static let pillFill = LinearGradient(colors: [stageMid, stageLow], startPoint: .top, endPoint: .bottom)
     static let pillEdge = LinearGradient(colors: [stageInk.opacity(0.24), stageInk.opacity(0.09)],

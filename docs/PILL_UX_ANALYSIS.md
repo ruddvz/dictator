@@ -78,3 +78,5 @@ The ribbon sat in the middle of a black capsule like a level meter in a box. Thr
 | Dictated line | The last few words, written at the cursor. | Handsome, but 260 pt wide, and it pulls the eye off the text you are writing. |
 
 What it costs: the recording pill grew from 128 × 28 to 152 × 36. In return ×, ✓ and ■ are 24 pt targets instead of 20, and the voice has about three times the room. If it feels large in use, `Metrics.height` and the widths beside it are the only numbers to change.
+
+**Then all of them.** Each direction suits someone, so all three ship, with a black and white one for people who want no colour on screen. Silk is the default. Contour was redrawn first: three lobes made it lumpy, and it now has one swell and calm ends. Dictated line stays at Silk's size until there is a word to show.

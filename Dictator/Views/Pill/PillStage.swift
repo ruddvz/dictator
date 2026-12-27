@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The pill itself: a small stage, and Dictator's logo alive on it. A text cursor stands at the
+/// The pill itself, in one of four styles (`PillStyle`). This is Silk; the others vary it: a small stage, and Dictator's logo alive on it. A text cursor stands at the
 /// left and three folds of silk leave it, filling the capsule and running off its far edge. The
 /// silk opens with the voice, and the voice lights the capsule and its rim. While Dictator writes,
 /// light runs back along the silk into the cursor: the voice becoming text.
@@ -27,8 +27,11 @@ struct PillStage: View, Animatable {
     var layout: Layout
     var level: Float = 0
     var mode: BreathRibbon.Mode
+    var style: PillStyle = .silk
     /// At rest: drawn once, with no clock.
     var isStill = false
+    /// A made-up voice, for the samples in Settings: held while still, and in syllables while not.
+    var sample: Double?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var voice = VoiceSmoother()
@@ -54,9 +57,10 @@ struct PillStage: View, Animatable {
             Canvas { graphics, size in
                 let capsule = CGRect(origin: .zero, size: size).insetBy(dx: Self.bleed, dy: Self.bleed)
                 // The voice falls away on its own when speech ends; it is never cut off.
-                let energy = isStill ? 0 : voice.advance(to: now)
-                draw(in: graphics, capsule: capsule, energy: energy,
-                     time: reduceMotion ? nil : clock.advance(to: now, isStill: isStill))
+                let heard = isStill ? 0 : voice.advance(to: now)
+                let time = clock.advance(to: now, isStill: isStill)
+                let energy = sample.map { isStill || reduceMotion ? $0 : $0 * Self.syllables(at: time) } ?? heard
+                draw(in: graphics, capsule: capsule, energy: energy, time: reduceMotion ? nil : time)
             }
         }
         .padding(-Self.bleed)
@@ -65,6 +69,12 @@ struct PillStage: View, Animatable {
         .onAppear { if mode == .live { voice.hear(level) } }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    /// Speech-like swells, 0.2 to 1.3, that start at 1 where a still sample stands.
+    static func syllables(at time: TimeInterval) -> Double {
+        let t = time - stillTime
+        return 0.75 + 0.25 * cos(t * 7.3) * cos(t * 1.9) + 0.3 * sin(t * 4.1)
     }
 
     /// The silk's own time. It stops where it is when the pill comes to rest and carries on from
@@ -127,6 +137,48 @@ struct PillStage: View, Animatable {
             : (time * 0.4 + k * 0.06).truncatingRemainder(dividingBy: 1) * 1.4 - 0.2
     }
 
+    // MARK: Contour
+
+    /// How far the capsule's outline stands out at `x`, 0 to 1 along its straight sides, as a share
+    /// of `swellHeight`. One smooth swell that leans from side to side; flat where the round ends
+    /// begin, so the buttons keep an even margin.
+    static func swell(at x: Double, energy: Double, mode: BreathRibbon.Mode, time: TimeInterval?) -> Double {
+        let x = min(1, max(0, x))
+        let t = time ?? stillTime
+        let window = pow(sin(.pi * pow(x, exp(0.35 * sin(t * 1.1)))), 2)
+        let spoken = pow(min(1, max(0, energy)), 0.45) * (0.8 + 0.2 * sin(t * 5.7))
+        guard time != nil, mode == .working || mode == .waiting else { return spoken * window }
+        let away = (x - pulse(mode: mode, time: t)) / 0.16
+        return min(1, spoken * window + (mode == .working ? 0.6 : 0.3) * exp(-away * away) * pow(sin(.pi * x), 2))
+    }
+
+    static let swellHeight: CGFloat = 7
+    /// The contour rests a little inside the capsule, so it has room to grow.
+    static func contourInset(height: CGFloat) -> CGFloat { height / 12 }
+
+    /// The capsule with both long sides pushed out by the voice.
+    static func contour(in capsule: CGRect, energy: Double, mode: BreathRibbon.Mode, time: TimeInterval?) -> Path {
+        let inset = contourInset(height: capsule.height)
+        let rect = capsule.insetBy(dx: inset, dy: inset)
+        let radius = rect.height / 2, straight = rect.width - rect.height
+        guard straight > 4 else { return Path(roundedRect: rect, cornerRadius: radius, style: .circular) }
+        let samples = max(12, Int(straight / 3))
+        let sides = (0...samples).map { step in
+            let x = Double(step) / Double(samples)
+            return (x: rect.minX + radius + CGFloat(x) * straight,
+                    out: CGFloat(swell(at: x, energy: energy, mode: mode, time: time)) * swellHeight * capsule.height / 36)
+        }
+        var path = Path()
+        BreathRibbon.addSmooth(sides.map { CGPoint(x: $0.x, y: rect.minY - $0.out) }, to: &path, startsPath: true)
+        path.addArc(center: CGPoint(x: rect.maxX - radius, y: rect.midY), radius: radius,
+                    startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false)
+        BreathRibbon.addSmooth(sides.reversed().map { CGPoint(x: $0.x, y: rect.maxY + $0.out) }, to: &path, startsPath: false)
+        path.addArc(center: CGPoint(x: rect.minX + radius, y: rect.midY), radius: radius,
+                    startAngle: .degrees(90), endAngle: .degrees(270), clockwise: false)
+        path.closeSubpath()
+        return path
+    }
+
     static let reach = 0.46
     private static func soft(_ value: Double) -> Double { reach * tanh(value / reach) }
 
@@ -152,54 +204,60 @@ struct PillStage: View, Animatable {
 
     private func draw(in graphics: GraphicsContext, capsule: CGRect, energy: Double, time: TimeInterval?) {
         guard capsule.width > 0, capsule.height > 0 else { return }
-        let outline = Path(roundedRect: capsule, cornerRadius: capsule.height / 2, style: .circular)
-        let sage = Theme.heroGlow.flattened(in: graphics.environment)
-        let lit = pow(energy, 0.7) * Double(layout.silk)
+        let palette = style.palette
+        let outline = style == .contour
+            ? Self.contour(in: capsule, energy: energy * Double(layout.silk), mode: mode, time: time)
+            : Path(roundedRect: capsule, cornerRadius: capsule.height / 2, style: .circular)
+        let glowColor = palette.glow.flattened(in: graphics.environment)
+        // Black and white has no light to give off.
+        let lit = palette.glows ? pow(energy, 0.7) * Double(layout.silk) : 0
 
         // The voice spills a little light past the capsule. Rings, not a blur: they cost nothing.
         if lit > 0.02 {
+            // Closer in for Contour, which already reaches out of the capsule.
+            let step: CGFloat = style == .contour ? 1.8 : 2.8
+            // Each ring is a wider stroke of the same outline, and the body covers its inner half.
             for ring in 1...5 {
-                let grow = CGFloat(ring) * 1.4
-                let edge = Path(roundedRect: capsule.insetBy(dx: -grow, dy: -grow), cornerRadius: capsule.height / 2 + grow,
-                                style: .circular)
-                graphics.stroke(edge, with: .color(sage.opacity(0.24 * lit * (1 - Double(ring) / 6))), lineWidth: 1.6)
+                graphics.stroke(outline, with: .color(glowColor.opacity(0.045 * lit)), lineWidth: CGFloat(ring) * step)
             }
         }
 
         var stage = graphics
         stage.clip(to: outline)
         stage.fill(outline, with: .linearGradient(
-            Gradient(colors: [Theme.pillHigh.opacity(Double(layout.solidity)), Theme.pillLow.opacity(Double(layout.solidity))]),
+            Gradient(colors: [palette.high.opacity(Double(layout.solidity)), palette.low.opacity(Double(layout.solidity))]),
             startPoint: CGPoint(x: 0, y: capsule.minY), endPoint: CGPoint(x: 0, y: capsule.maxY)))
 
         // Light from below, brighter with the voice; and the wash the silk leaves when it has gone.
-        let glow = CGPoint(x: capsule.minX + capsule.width * 0.55, y: capsule.maxY)
-        stage.fill(outline, with: .radialGradient(
-            Gradient(colors: [sage.opacity((0.1 + 0.45 * lit) * Double(layout.silk)), sage.opacity(0)]),
-            center: glow, startRadius: 0, endRadius: capsule.width * 0.55))
-        if layout.silk < 1 {
-            stage.fill(outline, with: .linearGradient(
-                Gradient(colors: [sage.opacity(0.42 * Double(1 - layout.silk)), sage.opacity(0)]),
-                startPoint: CGPoint(x: capsule.minX, y: 0), endPoint: CGPoint(x: capsule.midX, y: 0)))
+        if palette.glows {
+            let source = CGPoint(x: capsule.minX + capsule.width * 0.55, y: capsule.maxY)
+            stage.fill(outline, with: .radialGradient(
+                Gradient(colors: [glowColor.opacity((0.1 + 0.45 * lit) * Double(layout.silk)), glowColor.opacity(0)]),
+                center: source, startRadius: 0, endRadius: capsule.width * 0.55))
+            if layout.silk < 1 {
+                stage.fill(outline, with: .linearGradient(
+                    Gradient(colors: [glowColor.opacity(0.42 * Double(1 - layout.silk)), glowColor.opacity(0)]),
+                    startPoint: CGPoint(x: capsule.minX, y: 0), endPoint: CGPoint(x: capsule.midX, y: 0)))
+            }
         }
 
-        drawSilk(in: stage, capsule: capsule, energy: energy, time: time, sage: sage)
+        drawSilk(in: stage, capsule: capsule, energy: energy, time: time, glow: glowColor)
         drawCursor(in: stage, capsule: capsule, energy: energy, time: time)
 
-        let rim = Path(roundedRect: capsule.insetBy(dx: 0.25, dy: 0.25), cornerRadius: capsule.height / 2, style: .circular)
-        graphics.stroke(rim, with: .linearGradient(
-            Gradient(colors: [Theme.creamHigh.opacity(0.34 + 0.3 * lit), Theme.creamHigh.opacity(0.1),
-                              sage.opacity(0.14 + 0.5 * lit)]),
+        graphics.stroke(outline, with: .linearGradient(
+            Gradient(colors: [palette.bright.opacity(0.34 + 0.3 * lit), palette.bright.opacity(0.1),
+                              glowColor.opacity(0.14 + 0.5 * lit)]),
             startPoint: CGPoint(x: 0, y: capsule.minY), endPoint: CGPoint(x: 0, y: capsule.maxY)), lineWidth: 0.5)
     }
 
     /// Threads across a fold: where each lies between its edges, and its width.
     private static let threads: [(across: Double, width: CGFloat)] = [(0, 0.7), (0.28, 0.3), (0.55, 0.3), (0.8, 0.3), (1, 0.45)]
 
-    private func drawSilk(in stage: GraphicsContext, capsule: CGRect, energy: Double, time: TimeInterval?, sage: Color) {
+    private func drawSilk(in stage: GraphicsContext, capsule: CGRect, energy: Double, time: TimeInterval?, glow: Color) {
         let start = capsule.minX + layout.lead
         let width = capsule.width - layout.lead - layout.tail
         guard layout.silk > 0.01, width > 4 else { return }
+        let palette = style.palette
         var light = stage
         light.blendMode = .plusLighter
         light.opacity = Double(layout.silk)
@@ -222,16 +280,16 @@ struct PillStage: View, Animatable {
             sheet.closeSubpath()
             let strength = [0.5, 0.36, 0.26][index]
             light.fill(sheet, with: .linearGradient(
-                Gradient(stops: [.init(color: Theme.silkPale.opacity(strength), location: 0),
-                                 .init(color: sage.opacity(strength), location: 0.4),
-                                 .init(color: sage.opacity(strength * (0.75 - 0.25 * gathers)), location: 1)]),
+                Gradient(stops: [.init(color: palette.pale.opacity(strength), location: 0),
+                                 .init(color: glow.opacity(strength), location: 0.4),
+                                 .init(color: glow.opacity(strength * (0.75 - 0.25 * gathers)), location: 1)]),
                 startPoint: from, endPoint: to))
 
             let bright = 0.75 - 0.16 * Double(index)
             let thread = GraphicsContext.Shading.linearGradient(
-                Gradient(stops: [.init(color: Theme.creamHigh.opacity(bright), location: 0),
-                                 .init(color: Theme.silkPale.opacity(bright * 0.8), location: 0.55),
-                                 .init(color: Theme.silkPale.opacity(bright * (0.35 - 0.25 * gathers)), location: 1)]),
+                Gradient(stops: [.init(color: palette.bright.opacity(bright), location: 0),
+                                 .init(color: palette.pale.opacity(bright * 0.8), location: 0.55),
+                                 .init(color: palette.pale.opacity(bright * (0.35 - 0.25 * gathers)), location: 1)]),
                 startPoint: from, endPoint: to)
             for (across, lineWidth) in Self.threads {
                 let points = zip(upper, lower).map { CGPoint(x: $0.x, y: $0.y + ($1.y - $0.y) * CGFloat(across)) }
@@ -246,16 +304,42 @@ struct PillStage: View, Animatable {
         let (share, blink) = Self.cursor(energy: energy, mode: mode, time: time)
         let opacity = blink * Double(layout.cursorOpacity)
         guard opacity > 0.01 else { return }
+        let palette = style.palette
         let size = CGSize(width: 1.8 + capsule.height * 0.02, height: capsule.height * CGFloat(share))
         let rect = CGRect(x: capsule.minX + layout.cursor - size.width / 2, y: capsule.midY - size.height / 2,
                           width: size.width, height: size.height)
-        for ring in 1...3 {
-            let halo = rect.insetBy(dx: -CGFloat(ring), dy: -CGFloat(ring))
-            stage.fill(Path(roundedRect: halo, cornerRadius: halo.width / 2),
-                       with: .color(Theme.silkPale.opacity(0.07 * opacity)))
+        if palette.glows {
+            for ring in 1...3 {
+                let halo = rect.insetBy(dx: -CGFloat(ring), dy: -CGFloat(ring))
+                stage.fill(Path(roundedRect: halo, cornerRadius: halo.width / 2),
+                           with: .color(palette.pale.opacity(0.07 * opacity)))
+            }
         }
         stage.fill(Path(roundedRect: rect, cornerRadius: size.width / 2),
-                   with: .linearGradient(Gradient(colors: [Theme.creamHigh.opacity(opacity), Theme.creamLow.opacity(opacity)]),
+                   with: .linearGradient(Gradient(colors: [palette.bright.opacity(opacity), palette.brightLow.opacity(opacity)]),
                                          startPoint: CGPoint(x: 0, y: rect.minY), endPoint: CGPoint(x: 0, y: rect.maxY)))
+    }
+}
+
+extension PillStage.Layout {
+    /// While dictating: × on the left and ✓ on the right when there are controls, the timer before ✓
+    /// once it shows, and the cursor and silk in what is left.
+    static func recording(style: PillStyle, width: CGFloat, hasControls: Bool, hasTimer: Bool, hasWords: Bool) -> Self {
+        typealias Metrics = FloatingPillView.Metrics
+        let button = hasControls ? Metrics.inset + Metrics.control + Metrics.gap : Theme.s3
+        let right = hasTimer ? button + Metrics.timerWidth + Metrics.gap : button
+        if hasWords {
+            // The words end at the cursor, and a short run of silk leaves it.
+            let cursor = width - right - Metrics.lineSilk
+            return .init(cursor: cursor, lead: cursor + 2, tail: hasTimer ? right : hasControls ? Metrics.cursor : 0,
+                         gathers: hasTimer ? 1 : 0)
+        }
+        let cursor = hasControls ? Metrics.cursorBesideCancel : Metrics.cursor
+        // The silk runs off under ✓. It gathers to a point where the timer needs the room, and in
+        // Contour, whose ends stay calm.
+        if hasTimer || style == .contour {
+            return .init(cursor: cursor, lead: cursor + 2, tail: right, gathers: 1)
+        }
+        return .init(cursor: cursor, lead: cursor + 2, tail: hasControls ? Metrics.cursor : 0)
     }
 }

@@ -14,7 +14,10 @@ final class PillSnapshotTests: XCTestCase {
                              fileTranscriptionHistoryURL: temp.appending(path: "f.json"))
         var cases: [(String, FloatingPillView.Phase, Bool)] = FloatingPillView.Phase.allCases.map { ("\($0)", $0, true) }
         cases.append(("listening-held", .listening, false))
-        for (name, phase, controls) in cases {
+        let chosen = model.pillStyle
+        defer { model.pillStyle = chosen } // it is saved, so put it back
+        for (style, (name, phase, controls)) in PillStyle.allCases.flatMap({ style in cases.map { (style, $0) } }) {
+            model.pillStyle = style
             let view = FloatingPillView(previewPhase: phase, previewShowsControls: controls)
                 .environment(model)
                 .padding(20)
@@ -25,7 +28,7 @@ final class PillSnapshotTests: XCTestCase {
             guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
                   let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:])
             else { XCTFail("render \(name)"); continue }
-            try png.write(to: URL(fileURLWithPath: dir).appending(path: "pill-\(name).png"))
+            try png.write(to: URL(fileURLWithPath: dir).appending(path: "pill-\(style.rawValue)-\(name).png"))
         }
     }
 

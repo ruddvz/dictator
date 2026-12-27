@@ -358,14 +358,19 @@ private struct SystemSettings: View {
 // MARK: - Appearance
 
 private struct AppearanceSettings: View {
+    @Environment(AppModel.self) private var model
     @AppStorage(AppearancePreference.storageKey) private var appearance: AppearancePreference = .light
 
     var body: some View {
+        @Bindable var model = model
         SettingsGroup(title: "Appearance") {
             SettingsRow(title: "Theme", detail: "Fog by day, deep sage at night.") {
                 MenuPicker(selection: $appearance,
                            options: AppearancePreference.allCases.map { ($0, $0.rawValue) })
             }
+        }
+        PageSection("Dictation bar style", subtitle: "How your voice looks while you talk. Point at one to see it move.") {
+            PillStylePicker(selection: $model.pillStyle)
         }
     }
 }

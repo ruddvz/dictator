@@ -34,6 +34,8 @@ enum SettingsIndex {
         Entry(title: "Always show in Dock", section: .system, keywords: "icon menu bar"),
         Entry(title: "Mute audio while dictating", section: .system, keywords: "music volume pause"),
         Entry(title: "Theme", section: .appearance, keywords: "dark light mode colour color"),
+        Entry(title: "Dictation bar style", section: .appearance,
+              keywords: "pill look silk contour dictated line words black white monochrome colour color"),
         Entry(title: "Type where your cursor is", section: .insertion, keywords: "insert accessibility permission"),
         Entry(title: "Paste fallback", section: .insertion, keywords: "clipboard chrome electron"),
         Entry(title: "Type as you speak", section: .insertion, keywords: "live streaming"),
