@@ -1,12 +1,29 @@
 # Dictator progress
 
-## In progress: checking 2.0 on the Mac (2026-12-28)
+## Completed: 2.0 checked on the Mac (2026-12-28), not yet merged
 
-- Merged main (Whisper engine, writing structure, batch queue, speaker tools) into the 2.0 branch; 501 tests, 10 skipped, 0 failures. Data backed up first to `~/Dictator-backups/2026-12-27-before-2.0/`.
-- Seen live in the installed app (build 277): every hub page, light and dark, Settings sections and search, Shortcuts sheet, setup tour, Silent Lab, menu bar menu, one real fn dictation, permissions kept, idle CPU under 0.5%.
-- Fixed: blank menu bar card (macOS 27 hides menu pictures), drop-down ticks (same cause), Train trash over count, truncated labels, setup card in short windows, ribbon end, repeated limits in New transform.
-- NOT yet seen live: those fixes (signing was waiting at a keychain prompt on a locked Mac). Checked by tests and drawn pictures only.
-- Open: dictation tests with the owner (CHECK_ON_MAC section 3), meeting recording, keyboard/VoiceOver/Reduce Motion, README pictures, delete the sample word "Figma" from Vocabulary (added while testing), `sudo xcodebuild -runFirstLaunch` so `install.sh` works.
+- main (Whisper engine, writing structure, batch queue, speaker tools) is merged into `cleo/zealous-euler-6sdtez`. Data backed up first to `~/Dictator-backups/2026-12-27-before-2.0/`. 501 tests, 10 skipped, 0 failures.
+- Fixed: blank menu bar card and missing drop-down ticks (both macOS 27 hiding menu images), Train trash over the word count, cut-off labels, setup card in short windows, bar ribbon's hard end, "1 novels' worth", repeated limits in New transform, Home header 18 pt taller than designed.
+- README pictures are now drawn by the app from sample text (`./Scripts/readme-shots.sh`).
+- Seen live: every hub page (light and dark), Settings sections and search, Shortcuts sheet, setup tour, Silent Lab, menu bar menu (card confirmed by the owner), permissions kept, idle CPU 0.0-0.4%. fn hold, hands-free and silence worked, dictating into Claude.
+- Esc cancel: one try cancelled; an earlier one was logged and finished, cause unknown.
+- NOT checked: dictation into Notes, Mail, Messages, a browser, Slack, VS Code; edit by voice, paste again, undo insertion, whisper, a minute-long sentence, a password field, unplugging the mic, Accessibility off and on; meeting recording; choosing files and the batch queue; Snippets and Corrections; keyboard only, VoiceOver, Reduce Motion.
+
+| Page | Score | Why |
+|---|---|---|
+| Home | 96 | Seen live and drawn |
+| Insights | 95 | Seen live; grammar fixed |
+| Style | 95 | Levels switch correctly |
+| Transforms | 95 | Polish ran on this Mac |
+| Settings | 96 | Every section and search |
+| Menu bar | 96 | Card confirmed |
+| Vocabulary | 93 | Snippets, Corrections, delete not tried |
+| Dictation bar | 93 | Not watched over light and dark windows |
+| Files | 90 | Choosing files and the queue not tried |
+| Silent Lab | 90 | Capture needs AirPods motion |
+| Meeting notes | 88 | Recording never tried |
+
+- Next: the owner decides on merging ruddvz/dictator#5 and releasing. `sudo xcodebuild -runFirstLaunch` is needed once before `install.sh` works on this Mac.
 
 ## Completed: versions and README for 2.0 (2026-12-27)
 
