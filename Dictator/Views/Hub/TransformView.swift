@@ -36,6 +36,7 @@ struct TransformView: View {
     private var canGenerate: Bool {
         let requiresLanguageModel = selectedStyle != nil || selectedAction.requiresLanguageModel
         return !currentText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            !isBusy &&
             !model.localTransformService.isTransforming &&
             (!requiresLanguageModel || model.localTransformService.modelIsAvailable)
     }
@@ -125,7 +126,8 @@ struct TransformView: View {
                         Button(model.selectedTextEditApplied ? "Done" : "Discard", icon: .close) {
                             model.clearSelectedTextEdit()
                         }
-                            .disabled(model.isSelectedTextEditCapturing || model.isFinalizingSelectedTextEdit || model.isApplyingSelectedTextEdit)
+                        .buttonStyle(SecondaryButtonStyle())
+                        .disabled(model.isSelectedTextEditCapturing || model.isFinalizingSelectedTextEdit || model.isApplyingSelectedTextEdit)
                     }
 
                     VStack(alignment: .leading, spacing: Theme.s1) {
@@ -172,7 +174,7 @@ struct TransformView: View {
 
                         if !model.selectedTextEditDraft.isEmpty {
                             if model.selectedTextEditApplied {
-                                Label("Applied once. Undo with ⌥⇧U in the target field.", icon: .checkCircle)
+                                Label("Applied once. Undo with \(TextInsertionService.undoShortcut.label) in the target field.", icon: .checkCircle)
                                     .font(.hkCaption)
                                     .foregroundStyle(Theme.ink2)
                             } else {
@@ -344,6 +346,12 @@ struct TransformView: View {
                             stylePendingDeletion = style
                         }
                     }
+                    .accessibilityAction(named: "Edit transform") {
+                        styleEditorRequest = WritingStyleEditorRequest(preset: style)
+                    }
+                    .accessibilityAction(named: "Delete transform") {
+                        stylePendingDeletion = style
+                    }
                 }
             }
             if !model.writingStylePresets.isEmpty {
@@ -441,7 +449,6 @@ struct TransformView: View {
         let action = selectedAction
         let style = selectedStyle
         sourceSnapshot = source
-        draft = ""
         errorTitle = "Couldn’t create a preview"
         errorMessage = nil
         statusMessage = nil
@@ -548,11 +555,12 @@ private struct WritingStylePresetEditor: View {
                     subtitle: "Rewrites text on this Mac with your instruction.",
                     note: "Name up to 32 characters, instruction up to 500.",
                     primaryTitle: isNew ? "Create" : "Save", canSave: canSave, onSave: save) {
-            SheetField(label: "Name", prompt: "For example: Warm and concise", text: $name, autofocus: isNew)
+            SheetField(label: "Name", prompt: "For example: Warm and concise", text: $name,
+                       hint: "\(name.count) / 32 characters", autofocus: isNew)
             SheetField(label: "Instruction",
                        prompt: "Describe the tone or format",
                        text: $instructions,
-                       hint: "For example: Translate into French and keep product names unchanged.",
+                       hint: "\(instructions.count) / 500 characters · For example: Translate into French and keep product names unchanged.",
                        multiline: true)
             if let validationMessage {
                 SheetNotice(message: validationMessage)

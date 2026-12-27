@@ -15,6 +15,8 @@ final class SystemAudioService {
     @ObservationIgnored private var aggregateID: AudioObjectID?
     @ObservationIgnored private var engine: AVAudioEngine?
     @ObservationIgnored private var startGeneration = 0
+    @ObservationIgnored private let levelMailbox = AudioLevelMailbox()
+    @ObservationIgnored private let systemAudioQueue = DispatchQueue(label: "com.ruddvz.dictator.system-audio", qos: .userInitiated)
     @ObservationIgnored private let requestMicrophoneAccess: () async -> Bool
 
     init(requestMicrophoneAccess: @escaping () async -> Bool = {
@@ -50,83 +52,127 @@ final class SystemAudioService {
             microphoneUID = uid
         }
 
-        let description = CATapDescription(monoGlobalTapButExcludeProcesses: [])
-        description.name = "Dictator Meeting Audio"
-        description.isPrivate = true
-        description.muteBehavior = .unmuted
-
-        var createdTap = AudioObjectID(kAudioObjectUnknown)
-        let tapStatus = AudioHardwareCreateProcessTap(description, &createdTap)
-        guard tapStatus == noErr else {
-            error = Self.statusMessage("create the system audio tap", status: tapStatus)
-            return
-        }
-        tapID = createdTap
-
-        guard let tapUID = Self.uid(for: createdTap) else {
-            error = "macOS created an audio tap but did not return its identifier."
-            tearDown()
-            return
-        }
-
-        let aggregateDescription = Self.aggregateDescription(tapUID: tapUID, microphoneUID: microphoneUID)
-        var createdAggregate = AudioObjectID(kAudioObjectUnknown)
-        let aggregateStatus = AudioHardwareCreateAggregateDevice(aggregateDescription as CFDictionary,
-                                                                  &createdAggregate)
-        guard aggregateStatus == noErr else {
-            error = Self.statusMessage("prepare a private audio input", status: aggregateStatus)
-            tearDown()
-            return
-        }
-        aggregateID = createdAggregate
-
-        let engine = AVAudioEngine()
-        let input = engine.inputNode
-        guard let audioUnit = input.audioUnit else {
-            error = "macOS did not provide an audio input for the system audio tap."
-            tearDown()
-            return
-        }
-        var deviceID = createdAggregate
-        let deviceStatus = AudioUnitSetProperty(
-            audioUnit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
-            &deviceID, UInt32(MemoryLayout<AudioDeviceID>.size))
-        guard deviceStatus == noErr else {
-            error = Self.statusMessage("connect the private audio input", status: deviceStatus)
-            tearDown()
-            return
-        }
-
-        let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0, format.channelCount > 0 else {
-            error = "The system audio source has no usable audio format."
-            tearDown()
-            return
-        }
-        guard format.commonFormat == .pcmFormatFloat32, !format.isInterleaved else {
-            error = "This Mac's meeting audio format cannot be mixed safely. Choose Microphone or System audio only."
-            tearDown()
-            return
-        }
-
+        let sink = self.sink
+        let mailbox = self.levelMailbox
+        mailbox.reset()
         sink.setLevelHandler { [weak self] level in
-            Task { @MainActor in self?.level = level }
-        }
-        input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.tapBlock(for: sink))
-        do {
-            engine.prepare()
-            try engine.start()
-        } catch {
-            input.removeTap(onBus: 0)
-            engine.stop()
-            self.error = "Meeting audio capture could not start. Check System Settings › Privacy & Security for microphone and System Audio Recording access. \(error.localizedDescription)"
-            sink.setLevelHandler(nil)
-            tearDown()
-            return
+            guard mailbox.offer(level) else { return }
+            Task { @MainActor [weak self] in
+                guard let self, self.isRunning else {
+                    _ = mailbox.take()
+                    return
+                }
+                self.level = mailbox.take().level
+            }
         }
 
-        self.engine = engine
-        isRunning = true
+        enum SetupOutcome: @unchecked Sendable {
+            case started(tapID: AudioObjectID, aggregateID: AudioObjectID, engine: AVAudioEngine)
+            case failed(String)
+        }
+
+        let outcome: SetupOutcome = await withCheckedContinuation { continuation in
+            systemAudioQueue.async {
+                let description = CATapDescription(monoGlobalTapButExcludeProcesses: [])
+                description.name = "Dictator Meeting Audio"
+                description.isPrivate = true
+                description.muteBehavior = .unmuted
+
+                var createdTap = AudioObjectID(kAudioObjectUnknown)
+                let tapStatus = AudioHardwareCreateProcessTap(description, &createdTap)
+                guard tapStatus == noErr else {
+                    continuation.resume(returning: .failed(Self.statusMessage("create the system audio tap", status: tapStatus)))
+                    return
+                }
+
+                guard let tapUID = Self.uid(for: createdTap) else {
+                    _ = AudioHardwareDestroyProcessTap(createdTap)
+                    continuation.resume(returning: .failed("macOS created an audio tap but did not return its identifier."))
+                    return
+                }
+
+                let aggregateDescription = Self.aggregateDescription(tapUID: tapUID, microphoneUID: microphoneUID)
+                var createdAggregate = AudioObjectID(kAudioObjectUnknown)
+                let aggregateStatus = AudioHardwareCreateAggregateDevice(aggregateDescription as CFDictionary,
+                                                                          &createdAggregate)
+                guard aggregateStatus == noErr else {
+                    _ = AudioHardwareDestroyProcessTap(createdTap)
+                    continuation.resume(returning: .failed(Self.statusMessage("prepare a private audio input", status: aggregateStatus)))
+                    return
+                }
+
+                let engine = AVAudioEngine()
+                let input = engine.inputNode
+                guard let audioUnit = input.audioUnit else {
+                    _ = AudioHardwareDestroyAggregateDevice(createdAggregate)
+                    _ = AudioHardwareDestroyProcessTap(createdTap)
+                    continuation.resume(returning: .failed("macOS did not provide an audio input for the system audio tap."))
+                    return
+                }
+                var deviceID = createdAggregate
+                let deviceStatus = AudioUnitSetProperty(
+                    audioUnit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
+                    &deviceID, UInt32(MemoryLayout<AudioDeviceID>.size))
+                guard deviceStatus == noErr else {
+                    _ = AudioHardwareDestroyAggregateDevice(createdAggregate)
+                    _ = AudioHardwareDestroyProcessTap(createdTap)
+                    continuation.resume(returning: .failed(Self.statusMessage("connect the private audio input", status: deviceStatus)))
+                    return
+                }
+
+                let format = input.outputFormat(forBus: 0)
+                guard format.sampleRate > 0, format.channelCount > 0 else {
+                    _ = AudioHardwareDestroyAggregateDevice(createdAggregate)
+                    _ = AudioHardwareDestroyProcessTap(createdTap)
+                    continuation.resume(returning: .failed("The system audio source has no usable audio format."))
+                    return
+                }
+                guard format.commonFormat == .pcmFormatFloat32, !format.isInterleaved else {
+                    _ = AudioHardwareDestroyAggregateDevice(createdAggregate)
+                    _ = AudioHardwareDestroyProcessTap(createdTap)
+                    continuation.resume(returning: .failed("This Mac's meeting audio format cannot be mixed safely. Choose Microphone or System audio only."))
+                    return
+                }
+
+                input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.tapBlock(for: sink))
+                do {
+                    engine.prepare()
+                    try engine.start()
+                    continuation.resume(returning: .started(tapID: createdTap, aggregateID: createdAggregate, engine: engine))
+                } catch {
+                    input.removeTap(onBus: 0)
+                    engine.stop()
+                    _ = AudioHardwareDestroyAggregateDevice(createdAggregate)
+                    _ = AudioHardwareDestroyProcessTap(createdTap)
+                    continuation.resume(returning: .failed("Meeting audio capture could not start. Check System Settings › Privacy & Security for microphone and System Audio Recording access. \(error.localizedDescription)"))
+                }
+            }
+        }
+
+        switch outcome {
+        case .failed(let message):
+            sink.setLevelHandler(nil)
+            levelMailbox.reset()
+            if generation == startGeneration {
+                error = message
+            }
+        case .started(let createdTap, let createdAggregate, let createdEngine):
+            guard generation == startGeneration else {
+                sink.setLevelHandler(nil)
+                levelMailbox.reset()
+                systemAudioQueue.async {
+                    createdEngine.inputNode.removeTap(onBus: 0)
+                    createdEngine.stop()
+                    _ = AudioHardwareDestroyAggregateDevice(createdAggregate)
+                    _ = AudioHardwareDestroyProcessTap(createdTap)
+                }
+                return
+            }
+            self.tapID = createdTap
+            self.aggregateID = createdAggregate
+            self.engine = createdEngine
+            isRunning = true
+        }
     }
 
     nonisolated static func aggregateDescription(tapUID: String, microphoneUID: String?) -> [String: Any] {
@@ -161,24 +207,31 @@ final class SystemAudioService {
     }
 
     private func tearDown() {
-        if let engine {
-            engine.inputNode.removeTap(onBus: 0)
-            engine.stop()
-            self.engine = nil
-        }
+        let engineToStop = engine
+        let aggregateToDestroy = aggregateID
+        let tapToDestroy = tapID
+        engine = nil
+        aggregateID = nil
+        tapID = nil
         sink.setLevelHandler(nil)
+        levelMailbox.reset()
 
-        if let aggregateID {
-            _ = AudioHardwareDestroyAggregateDevice(aggregateID)
-            self.aggregateID = nil
-        }
-        if #available(macOS 14.2, *), let tapID {
-            _ = AudioHardwareDestroyProcessTap(tapID)
-            self.tapID = nil
+        guard engineToStop != nil || aggregateToDestroy != nil || tapToDestroy != nil else { return }
+        systemAudioQueue.async {
+            if let engineToStop {
+                engineToStop.inputNode.removeTap(onBus: 0)
+                engineToStop.stop()
+            }
+            if let aggregateToDestroy {
+                _ = AudioHardwareDestroyAggregateDevice(aggregateToDestroy)
+            }
+            if #available(macOS 14.2, *), let tapToDestroy {
+                _ = AudioHardwareDestroyProcessTap(tapToDestroy)
+            }
         }
     }
 
-    private static func uid(for tapID: AudioObjectID) -> String? {
+    nonisolated private static func uid(for tapID: AudioObjectID) -> String? {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioTapPropertyUID,
             mScope: kAudioObjectPropertyScopeGlobal,
@@ -192,7 +245,7 @@ final class SystemAudioService {
         return uid.takeRetainedValue() as String
     }
 
-    private static func statusMessage(_ operation: String, status: OSStatus) -> String {
+    nonisolated private static func statusMessage(_ operation: String, status: OSStatus) -> String {
         "Could not \(operation) (Core Audio error \(status)). Check System Settings › Privacy & Security › System Audio Recording."
     }
 

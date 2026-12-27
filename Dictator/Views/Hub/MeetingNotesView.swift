@@ -26,6 +26,9 @@ struct MeetingNotesView: View {
     @State private var exportDocument: MeetingNoteDocument?
     @State private var exportFilename = "Dictator Meeting Notes"
     @State private var isExporting = false
+    @State private var speakerRenameNoteID: UUID?
+    @State private var speakerOldLabel = ""
+    @State private var speakerNewLabel = ""
 
     private var service: MeetingNotesService { model.meetingNotes }
     private var selectedNote: MeetingNote? {
@@ -45,7 +48,8 @@ struct MeetingNotesView: View {
     }
 
     var body: some View {
-        PageColumn(maxWidth: Theme.homeWidth) {
+        ScrollView {
+            PageColumn(maxWidth: Theme.homeWidth) {
             PageHeader(title: "Meeting notes",
                        subtitle: "Transcribe a meeting on this Mac, then draft a summary and action items.")
 
@@ -88,6 +92,7 @@ struct MeetingNotesView: View {
                 }
                 .frame(minHeight: Theme.notesMinHeight, maxHeight: .infinity)
             }
+        }
         }
         .fileExporter(isPresented: $isExporting, document: exportDocument,
                       contentType: .plainText, defaultFilename: exportFilename) { result in
@@ -142,6 +147,11 @@ struct MeetingNotesView: View {
         .onAppear {
             service.transforms = model.localTransformService
             if service.selectedNoteID == nil { service.select(service.notes.first?.id) }
+        }
+        .sheet(isPresented: Binding(
+            get: { speakerRenameNoteID != nil },
+            set: { if !$0 { speakerRenameNoteID = nil } })) {
+            speakerRenameSheet
         }
         .onChange(of: searchText) { _, _ in
             if selectedNote == nil {
@@ -205,9 +215,11 @@ struct MeetingNotesView: View {
                 Button("Start", icon: .record, action: startMeeting)
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(model.captureGate.owner != nil || service.hasPendingDraftRecovery)
-                    .help(service.hasPendingDraftRecovery
-                          ? "Recover or discard the interrupted transcript before starting"
-                          : "Start local meeting capture")
+                    .help(model.captureGate.owner != nil
+                          ? "Stop the active recording before starting a meeting"
+                          : service.hasPendingDraftRecovery
+                              ? "Recover or discard the interrupted transcript before starting"
+                              : "Start local meeting capture")
             }
         }
         .padding(Theme.cardPaddingL)
@@ -249,7 +261,7 @@ struct MeetingNotesView: View {
     }
 
     private var hasNoNotesYet: Bool {
-        filteredNotes.isEmpty && searchText.isEmpty && !service.isCapturing && !service.isFinalizing
+        filteredNotes.isEmpty && searchText.isEmpty && !service.isCapturing && !service.isStarting && !service.isFinalizing
     }
 
     private var notesList: some View {
@@ -267,6 +279,23 @@ struct MeetingNotesView: View {
                         ForEach(filteredNotes) { note in
                             MeetingNoteRow(note: note, isSelected: service.selectedNoteID == note.id) {
                                 service.select(note.id)
+                            }
+                            .contextMenu {
+                                Button("Copy as Markdown") {
+                                    model.copyMeetingNote(note.id)
+                                    AccessibilityNotification.Announcement("Copied meeting note as Markdown").post()
+                                }
+                                Button("Export as Markdown…") {
+                                    model.exportMeetingNote(note.id)
+                                }
+                                Button("Rename speaker…") {
+                                    beginSpeakerRename(for: note)
+                                }
+                                .disabled(note.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || service.isGenerating)
+                                Divider()
+                                Button("Delete meeting note…", role: .destructive) {
+                                    pendingDeleteID = note.id
+                                }
                             }
                         }
                     }
@@ -337,6 +366,18 @@ struct MeetingNotesView: View {
                         }
                         Button("Copy as Markdown", systemImage: "doc.on.doc") {
                             model.copyMeetingNote(note.id)
+                            AccessibilityNotification.Announcement("Copied meeting note as Markdown").post()
+                        }
+                        Divider()
+                        Button("Rename speaker…", systemImage: "pencil") {
+                            beginSpeakerRename(for: note)
+                        }
+                        .disabled(note.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || service.isGenerating)
+                        if MeetingSpeakerFormatter.detectedSpeakers(in: note.transcript).isEmpty {
+                            Button("Format speaker turns", systemImage: "list.bullet") {
+                                formatSpeakerTurns(for: note)
+                            }
+                            .disabled(note.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || service.isGenerating)
                         }
                         Divider()
                         Button("Delete meeting note…", systemImage: "trash", role: .destructive) {
@@ -356,6 +397,10 @@ struct MeetingNotesView: View {
                     Label(model.localTransformService.availabilityMessage, icon: .info)
                         .font(.hkCaption)
                         .foregroundStyle(Theme.ink2)
+                }
+
+                if service.isGenerating {
+                    ProgressView("Drafting on this Mac…").font(.hkCaption).controlSize(.small)
                 }
 
                 noteSection("Summary", text: binding(for: note, keyPath: \.summary), minHeight: Theme.editorShort,
@@ -379,9 +424,6 @@ struct MeetingNotesView: View {
                     Text("\(note.transcript.count.formatted()) characters")
                         .font(.hkMeta.monospacedDigit())
                         .foregroundStyle(Theme.ink3)
-                }
-                if service.isGenerating {
-                    ProgressView("Drafting on this Mac…").font(.hkCaption).controlSize(.small)
                 }
             }
         }
@@ -416,7 +458,9 @@ struct MeetingNotesView: View {
     }
 
     private var canGenerate: Bool {
-        selectedNote != nil && !service.isCapturing && !service.isFinalizing && !service.isGenerating &&
+        guard let selectedNote else { return false }
+        return !selectedNote.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            !service.isCapturing && !service.isFinalizing && !service.isGenerating &&
             model.localTransformService.modelIsAvailable
     }
 
@@ -440,14 +484,6 @@ struct MeetingNotesView: View {
         }
     }
 
-    private var privacyNote: some View {
-        Label("Transcribed on this Mac. Partial text is checkpointed for recovery; audio is never saved.",
-              icon: .shield)
-            .font(.hkCaption)
-            .foregroundStyle(Theme.ink2)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
     private func startMeeting() {
         model.startMeeting()
     }
@@ -468,8 +504,105 @@ struct MeetingNotesView: View {
         isExporting = true
     }
 
+    private func beginSpeakerRename(for note: MeetingNote) {
+        let detected = MeetingSpeakerFormatter.detectedSpeakers(in: note.transcript)
+        speakerOldLabel = detected.first ?? "Speaker 1"
+        speakerNewLabel = ""
+        speakerRenameNoteID = note.id
+    }
+
+    private func formatSpeakerTurns(for note: MeetingNote) {
+        var updated = note
+        let formatted = MeetingSpeakerFormatter.formatSpeakerTurns(in: note.transcript)
+        guard formatted != note.transcript else { return }
+        updated.transcript = formatted
+        service.updateNote(updated)
+    }
+
+    private func applySpeakerRename() {
+        guard let noteID = speakerRenameNoteID,
+              var note = service.notes.first(where: { $0.id == noteID }) else {
+            speakerRenameNoteID = nil
+            return
+        }
+        let renamed = MeetingSpeakerFormatter.renameSpeaker(in: note.transcript,
+                                                            from: speakerOldLabel,
+                                                            to: speakerNewLabel)
+        if renamed != note.transcript {
+            note.transcript = renamed
+            service.updateNote(note)
+        }
+        speakerRenameNoteID = nil
+    }
+
+    @ViewBuilder
+    private var speakerRenameSheet: some View {
+        let targetNote = speakerRenameNoteID.flatMap { id in service.notes.first(where: { $0.id == id }) }
+        let detected = targetNote.map { MeetingSpeakerFormatter.detectedSpeakers(in: $0.transcript) } ?? []
+        let trimmedOld = speakerOldLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedNew = speakerNewLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        VStack(alignment: .leading, spacing: Theme.s4) {
+            VStack(alignment: .leading, spacing: Theme.s1) {
+                Text("Rename speaker")
+                    .font(.hkTitle2)
+                Text("Replace every matching leading speaker label across this transcript.")
+                    .font(.hkCallout)
+                    .foregroundStyle(Theme.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if !detected.isEmpty {
+                VStack(alignment: .leading, spacing: Theme.s1) {
+                    Text("Detected labels")
+                        .font(.hkCaption)
+                        .foregroundStyle(Theme.ink3)
+                    ScrollView(.horizontal) {
+                        HStack(spacing: Theme.s1) {
+                            ForEach(detected, id: \.self) { label in
+                                Button(label) { speakerOldLabel = label }
+                                    .buttonStyle(SecondaryButtonStyle())
+                            }
+                        }
+                    }
+                    .scrollIndicators(.never)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: Theme.s2) {
+                Text("Current label")
+                    .font(.hkCaption)
+                    .foregroundStyle(Theme.ink2)
+                TextField("e.g. Speaker 1", text: $speakerOldLabel)
+                    .textFieldStyle(.roundedBorder)
+
+                Text("New name")
+                    .font(.hkCaption)
+                    .foregroundStyle(Theme.ink2)
+                TextField("e.g. Sarah", text: $speakerNewLabel)
+                    .textFieldStyle(.roundedBorder)
+            }
+
+            HStack {
+                Spacer()
+                Button("Cancel") { speakerRenameNoteID = nil }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .keyboardShortcut(.cancelAction)
+                Button("Rename") { applySpeakerRename() }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(trimmedOld.isEmpty || trimmedNew.isEmpty || trimmedOld == trimmedNew)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(Theme.cardPaddingL)
+        .frame(width: 400)
+    }
+
     private func durationLabel(_ seconds: TimeInterval) -> String {
-        let minutes = max(0, Int(seconds) / 60)
+        let totalSeconds = max(0, Int(seconds.rounded()))
+        if totalSeconds < 60 { return "\(totalSeconds)s" }
+        let minutes = totalSeconds / 60
+        if minutes < 60 { return "\(minutes)m" }
         return "\(minutes / 60)h \(minutes % 60)m"
     }
 }
@@ -484,7 +617,8 @@ private struct MeetingNoteRow: View {
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: Theme.s0) {
-                Text(note.title).font(.hkRowTitle).lineLimit(1)
+                let title = note.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                Text(title.isEmpty ? "Untitled meeting" : title).font(.hkRowTitle).lineLimit(1)
                 Text(note.transcript.isEmpty ? "No transcript" : note.transcript)
                     .font(.hkCaption)
                     .foregroundStyle(Theme.ink2)

@@ -47,13 +47,21 @@ struct TranscriptStitcher: Equatable {
         if start > 0, previousEnd > 0 {
             return start >= previousEnd - 0.05 && start > previousStart + 0.05
         }
-        // Without timings: a revision keeps the opening word and rarely shrinks by much.
-        let firstWord = { (text: String) in
-            text.split(whereSeparator: \.isWhitespace).first.map {
+        // Without timings: a revision keeps the opening word or shares words with the previous phrase.
+        let words = { (text: String) -> [String] in
+            text.split(whereSeparator: \.isWhitespace).map {
                 $0.lowercased().trimmingCharacters(in: .punctuationCharacters)
-            } ?? ""
+            }.filter { !$0.isEmpty }
         }
-        return firstWord(partial) != firstWord(previous) && partial.count < previous.count
+        let partialWords = words(partial)
+        let previousWords = words(previous)
+        guard let firstPartial = partialWords.first, let firstPrevious = previousWords.first else {
+            return false
+        }
+        if firstPartial == firstPrevious { return false }
+        if partial.count < previous.count { return true }
+        let shared = Set(partialWords).intersection(previousWords)
+        return shared.isEmpty
     }
 
     static func join(_ first: String, _ second: String) -> String {

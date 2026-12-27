@@ -118,6 +118,7 @@ private struct SettingsNav: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
+                .accessibilityAddTraits(selected ? .isSelected : [])
                 .onHover { hovered = $0 ? item : (hovered == item ? nil : hovered) }
             }
         }
@@ -136,7 +137,8 @@ private struct DictationSettings: View {
 
         SettingsGroup(title: "Dictation") {
             SettingsRow(title: "Language", detail: "Recognized on this Mac. Nothing is sent online.") {
-                LanguageButton(selection: $model.dictationLanguage)
+                LanguageButton(selection: $model.dictationLanguage,
+                               includesAutoDetect: model.dictationEngine == .whisperKit)
             }
             DictationEngineRows()
             SettingsRow(title: "Microphone", detail: microphoneDetail,
@@ -147,6 +149,7 @@ private struct DictationSettings: View {
                     .disabled(audio.isRunning || audio.isStarting)
                     .help("Stop recording before changing microphones.")
             }
+            preferredMicrophonesRow(audio: audio)
         }
 
         SettingsGroup(title: "While you dictate") {
@@ -161,12 +164,103 @@ private struct DictationSettings: View {
                 RowToggle(isOn: $model.playsDictationSounds, label: "Play dictation sounds")
             }
         }
+        .onAppear { model.audio.refreshDevices() }
     }
 
     private var microphoneDetail: String {
         if let error = model.audio.error ?? model.transcriber.error { return error }
         if let name = model.audio.activeDeviceName { return "Listening with \(name)." }
         return "Used for dictation and meeting notes. Audio is never saved."
+    }
+
+    private func preferredMicrophonesRow(audio: AudioService) -> some View {
+        let available = audio.devices.filter { device in
+            !audio.preferredDeviceNames.contains { $0.localizedCaseInsensitiveCompare(device.name) == .orderedSame }
+        }
+        return GroupRow {
+            HStack(alignment: .center, spacing: Theme.s3) {
+                VStack(alignment: .leading, spacing: Theme.s0) {
+                    Text("Preferred microphones")
+                        .font(.hkBody)
+                    Text("Used in order when Microphone is set to System default.")
+                        .font(.hkCaption)
+                        .foregroundStyle(Theme.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Menu {
+                    if available.isEmpty {
+                        Text("All connected microphones added")
+                    } else {
+                        ForEach(available) { device in
+                            Button(device.name) {
+                                audio.preferredDeviceNames.append(device.name)
+                            }
+                        }
+                    }
+                } label: {
+                    Label("Add", icon: .plus)
+                }
+                .menuStyle(.button)
+                .buttonStyle(SecondaryButtonStyle())
+                .disabled(available.isEmpty || audio.isRunning || audio.isStarting)
+                .help(available.isEmpty ? "All connected microphones are already in your priority list." : "Add a connected microphone to your priority list.")
+            }
+
+            if !audio.preferredDeviceNames.isEmpty {
+                VStack(spacing: Theme.s1) {
+                    ForEach(Array(audio.preferredDeviceNames.enumerated()), id: \.offset) { index, name in
+                        let isConnected = audio.devices.contains {
+                            $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame
+                        }
+                        HStack(spacing: Theme.s2) {
+                            Text("\(index + 1).")
+                                .font(.hkMeta.monospacedDigit())
+                                .foregroundStyle(Theme.ink3)
+                                .frame(minWidth: Theme.s5, alignment: .trailing)
+                            Text(name)
+                                .font(.hkCallout)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                            Text(isConnected ? "Connected" : "Offline")
+                                .font(.hkCaption)
+                                .foregroundStyle(isConnected ? Theme.signal : Theme.ink3)
+                            Spacer(minLength: Theme.s2)
+                            Button { movePreferredDevice(audio: audio, from: index, offset: -1) } label: {
+                                Label("Move \(name) up", systemImage: "chevron.up")
+                            }
+                            .buttonStyle(IconButtonStyle())
+                            .disabled(index == 0 || audio.isRunning || audio.isStarting)
+                            .help("Move up")
+
+                            Button { movePreferredDevice(audio: audio, from: index, offset: 1) } label: {
+                                Label("Move \(name) down", systemImage: "chevron.down")
+                            }
+                            .buttonStyle(IconButtonStyle())
+                            .disabled(index >= audio.preferredDeviceNames.count - 1 || audio.isRunning || audio.isStarting)
+                            .help("Move down")
+
+                            Button("Remove \(name)", icon: .close) {
+                                audio.preferredDeviceNames.remove(at: index)
+                            }
+                            .buttonStyle(IconButtonStyle())
+                            .disabled(audio.isRunning || audio.isStarting)
+                            .help("Remove")
+                        }
+                        .padding(.horizontal, Theme.s3)
+                        .padding(.vertical, Theme.s1)
+                        .surface(.soft)
+                    }
+                }
+            }
+        }
+    }
+
+    private func movePreferredDevice(audio: AudioService, from index: Int, offset: Int) {
+        let destination = index + offset
+        guard audio.preferredDeviceNames.indices.contains(index),
+              audio.preferredDeviceNames.indices.contains(destination) else { return }
+        audio.preferredDeviceNames.swapAt(index, destination)
     }
 }
 
@@ -199,12 +293,18 @@ private struct ShortcutSettings: View {
                             .buttonStyle(PrimaryButtonStyle())
                         } else {
                             Button("Open Accessibility Settings") {
-                                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+                                model.openAccessibilitySettings()
                             }
                             .buttonStyle(PrimaryButtonStyle())
                         }
                         Button("Check access") { model.requestFunctionKeyAccessibilityAccess() }
                             .buttonStyle(SecondaryButtonStyle())
+                    }
+                    .task {
+                        while !Task.isCancelled && model.dictationShortcutNeedsAttention {
+                            model.refreshAccessibilityState()
+                            try? await Task.sleep(for: .seconds(1))
+                        }
                     }
                 }
             }
@@ -260,6 +360,11 @@ private struct ShortcutSettings: View {
 private struct CleanupSettings: View {
     @Environment(AppModel.self) private var model
 
+    private var isLocalCleanupFailed: Bool {
+        if case .failed = LocalCleanupModel.shared.phase { return true }
+        return false
+    }
+
     var body: some View {
         @Bindable var model = model
 
@@ -279,7 +384,9 @@ private struct CleanupSettings: View {
                     .disabled(!DictationSmartCleanup.isAvailable || !model.cleansDictationFillers)
             }
             if !DictationSmartCleanup.hasAppleIntelligence {
-                SettingsRow(title: "Cleanup model", detail: LocalCleanupModel.shared.statusDescription) {
+                SettingsRow(title: "Cleanup model",
+                            detail: LocalCleanupModel.shared.statusDescription,
+                            detailTint: isLocalCleanupFailed ? Theme.danger : Theme.ink2) {
                     LocalCleanupModelControls(isLocked: model.audio.isRunning || model.isFinalizingDictation)
                 }
             }
@@ -330,6 +437,13 @@ private struct SystemSettings: View {
                         detail: "Music and videos go quiet while the mic is open, then come back.") {
                 RowToggle(isOn: $model.mutesAudioWhileDictating, label: "Mute audio while dictating")
             }
+            if model.mutesAudioWhileDictating {
+                SettingsRow(title: "While dictating",
+                            detail: "Silence playback completely, or lower volume to 15%.") {
+                    MenuPicker(selection: $model.audioDuckingMode,
+                               options: AudioDuckingMode.allCases.map { ($0, $0.rawValue) })
+                }
+            }
         }
     }
 }
@@ -374,9 +488,8 @@ private struct InsertionSettings: View {
         if !insertion.accessibilityAvailable {
             VStack(alignment: .leading, spacing: Theme.s2) {
                 HStack(spacing: Theme.s2) {
-                    Image(systemName: "exclamationmark.triangle.fill")
+                    Glyph(.warning, size: Theme.iconS)
                         .foregroundStyle(Theme.danger)
-                        .font(.system(size: 14))
                     Text("Accessibility permission required")
                         .font(.hkHeadline)
                         .foregroundStyle(Theme.ink)
@@ -392,7 +505,7 @@ private struct InsertionSettings: View {
                     Button("Open Accessibility Settings") {
                         model.openAccessibilitySettings()
                     }
-                    .buttonStyle(PrimaryButtonStyle(tint: Theme.signal, foreground: Theme.paper))
+                    .buttonStyle(PrimaryButtonStyle())
                     Button("Check access") {
                         model.requestFunctionKeyAccessibilityAccess()
                         insertion.enable()
@@ -402,7 +515,7 @@ private struct InsertionSettings: View {
                 }
                 .padding(.top, Theme.s1)
             }
-            .padding(Theme.s3)
+            .padding(Theme.cardPadding)
             .surface(.outlined)
             .task {
                 while !Task.isCancelled && !insertion.accessibilityAvailable {
@@ -660,6 +773,7 @@ private struct DictationAppProfilesEditor: View {
     @State private var cleanupOverride = CleanupOverride.useDefault
     @State private var writingStylePresetID: UUID?
     @State private var editingIdentifier: String?
+    @State private var showsOverrides = false
     @State private var status = ""
 
     private let commonApps: [CommonApp] = [
@@ -708,6 +822,7 @@ private struct DictationAppProfilesEditor: View {
                 .menuStyle(.button)
                 .buttonStyle(SecondaryButtonStyle())
                 .fixedSize()
+                .disabled(editingIdentifier != nil)
             }
             field("Bundle identifier, e.g. com.apple.mail", text: $bundleIdentifier)
             HStack(spacing: Theme.s2) {
@@ -716,11 +831,14 @@ private struct DictationAppProfilesEditor: View {
                            width: Theme.menuWidthCompact)
                 field("Extra names or terms, comma separated", text: $vocabulary)
             }
-            DisclosureGroup("Optional app-specific overrides") {
+            DisclosureGroup("Optional app-specific overrides", isExpanded: $showsOverrides) {
                 VStack(alignment: .leading, spacing: Theme.stackGap) {
                     HStack(spacing: Theme.controlGap) {
                         Menu {
                             Button("Use default language") { languageIdentifier = nil }
+                            if model.dictationEngine == .whisperKit {
+                                Button(DictationLanguage.autoDetect.name) { languageIdentifier = DictationLanguage.autoIdentifier }
+                            }
                             ForEach(DictationLanguage.onDevice) { language in
                                 Button(language.name) { languageIdentifier = language.identifier }
                             }
@@ -743,7 +861,7 @@ private struct DictationAppProfilesEditor: View {
                     .menuStyle(.button)
                     .buttonStyle(SecondaryButtonStyle())
 
-                    Toggle("Use app-specific snippets", isOn: $usesAppSnippets)
+                    RowToggle(isOn: $usesAppSnippets, label: "Use app-specific spoken snippets")
                     if usesAppSnippets {
                         TextEditor(text: $snippets)
                             .font(.hkBody.monospaced())
@@ -756,7 +874,7 @@ private struct DictationAppProfilesEditor: View {
                             .foregroundStyle(Theme.ink2)
                     }
 
-                    Toggle("Use app-specific corrections", isOn: $usesAppCorrections)
+                    RowToggle(isOn: $usesAppCorrections, label: "Use app-specific correction rules")
                     if usesAppCorrections {
                         TextEditor(text: $correctionRules)
                             .font(.hkBody.monospaced())
@@ -818,6 +936,8 @@ private struct DictationAppProfilesEditor: View {
         cleanupOverride = CleanupOverride(value: profile.cleansFillers)
         writingStylePresetID = profile.writingStylePresetID
         editingIdentifier = profile.id
+        showsOverrides = profile.languageIdentifier != nil || profile.snippets != nil ||
+            profile.correctionRules != nil || profile.cleansFillers != nil || profile.writingStylePresetID != nil
         status = "Editing \(profile.appName)."
     }
 
@@ -858,7 +978,7 @@ private struct DictationAppProfilesEditor: View {
 
     private var languageTitle: String {
         guard let languageIdentifier else { return "Use default language" }
-        return DictationLanguage.onDevice.first { $0.identifier == languageIdentifier }?.name ?? languageIdentifier
+        return DictationLanguage.named(languageIdentifier).name
     }
 
     private var writingStyleTitle: String {

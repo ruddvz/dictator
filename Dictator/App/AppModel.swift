@@ -76,6 +76,8 @@ final class AppModel {
     let transcriber = MicTranscriber()
     /// Parakeet: an optional, downloaded dictation engine that runs when the key is released.
     let parakeet = ParakeetDictationEngine()
+    /// WhisperKit: an optional, downloaded model engine shared with Files for high-accuracy live dictation.
+    let whisperDictation = WhisperKitDictationEngine()
     let captureGate: AudioCaptureGate
     let meetingNotes: MeetingNotesService
     let localTransformService = LocalTransformService()
@@ -83,6 +85,7 @@ final class AppModel {
     let whisperFileTranscriber = WhisperKitFileTranscriber()
     let parakeetFileTranscriber = ParakeetFileTranscriber()
     let fileTranscriptionWorkspace = FileTranscriptionWorkspace()
+    @ObservationIgnored private var fileTranscriptionQueueTask: Task<Void, Never>?
     let insertion = TextInsertionService()
     let capture = CaptureController()
     let recorder: SessionRecorder
@@ -219,6 +222,9 @@ final class AppModel {
         didSet {
             UserDefaults.standard.set(dictationEngine.rawValue, forKey: DictationEngine.storageKey)
             if dictationEngine == .parakeet, parakeet.isDownloaded { parakeet.warmUp() }
+            if dictationEngine == .whisperKit, let whisperPath = whisperFileTranscriber.selectedModelPath {
+                whisperDictation.warmUp(variant: whisperFileTranscriber.selectedVariant, modelPath: whisperPath)
+            }
         }
     }
     var dictationMode = DictationMode(rawValue: UserDefaults.standard.string(forKey: "dictationMode") ?? "") ?? .automatic {
@@ -324,6 +330,12 @@ final class AppModel {
         didSet {
             UserDefaults.standard.set(mutesAudioWhileDictating, forKey: "muteAudioWhileDictating")
             if !mutesAudioWhileDictating { outputMuter.restore() }
+        }
+    }
+    var audioDuckingMode = AudioDuckingMode(
+        rawValue: UserDefaults.standard.string(forKey: AudioDuckingMode.storageKey) ?? "") ?? .mute {
+        didSet {
+            outputMuter.mode = audioDuckingMode
         }
     }
     @ObservationIgnored private let outputMuter = OutputMuter()
@@ -479,12 +491,18 @@ final class AppModel {
     @ObservationIgnored private var capturedPasteTarget: TextInsertionService.PasteTarget?
     @ObservationIgnored private var selectedTextEditTarget: TextInsertionService.InsertionTarget?
     @ObservationIgnored private let selectedEditTranscriber = MicTranscriber()
+    @ObservationIgnored private let selectedEditAudio = RetainedDictationAudio()
+    @ObservationIgnored private var selectedEditAudioSinkID: UUID?
     @ObservationIgnored private let retainedAudio = RetainedDictationAudio()
     @ObservationIgnored private var retainedAudioSinkID: UUID?
     @ObservationIgnored private var lastDictationContextualStrings: [String] = []
+    @ObservationIgnored private var lastDictationNearbyHints: [String] = []
     /// This dictation is recognized by Parakeet on release; Apple Speech, if allowed, only previews it.
     @ObservationIgnored private var activeDictationUsesParakeet = false
+    @ObservationIgnored private var activeDictationUsesWhisperKit = false
     @ObservationIgnored private var activeDictationEngine: DictationEngine = .appleSpeech
+    @ObservationIgnored private var lastRecognitionEngine: DictationEngine?
+    @ObservationIgnored private var capturedInsertionWindowTitle: String?
     @ObservationIgnored private var activeParakeetNeedsReview = false
     @ObservationIgnored private var lastParakeetConfidence: Float?
     @ObservationIgnored private var lastParakeetPeakLevel: Float?
@@ -599,17 +617,24 @@ final class AppModel {
         whisperFileTranscriber.onSessionUpdate = { [weak self] session in
             self?.saveFileTranscriptionSession(session)
         }
+        whisperFileTranscriber.onModelDownloaded = { [weak self] variant, modelPath in
+            guard let self, self.dictationEngine == .whisperKit, !AppDataDirectory.isRunningTests else { return }
+            self.whisperDictation.warmUp(variant: variant, modelPath: modelPath)
+        }
         parakeetFileTranscriber.onSessionUpdate = { [weak self] session in
             self?.saveFileTranscriptionSession(session)
         }
         insertion.onInsertShortcut = { [weak self] in self?.insertLatestOutput() }
         insertion.onUndoShortcut = { [weak self] in self?.undoLastInsertion() }
         rebuildClassifier()
-        // Load Parakeet now, so the first dictation doesn't wait for the Neural Engine.
+        // Load Parakeet or WhisperKit now, so the first dictation doesn't wait for Core ML warm-up.
         if dictationEngine == .parakeet, !AppDataDirectory.isRunningTests {
             // No copy yet (first run, or an upgrade replaced the old model): fetch it instead of
             // silently falling back to Apple Speech. Progress and failures show in Settings.
             if parakeet.isDownloaded { parakeet.warmUp() } else { parakeet.downloadIfNeeded() }
+        } else if dictationEngine == .whisperKit, !AppDataDirectory.isRunningTests,
+                  let whisperPath = whisperFileTranscriber.selectedModelPath {
+            whisperDictation.warmUp(variant: whisperFileTranscriber.selectedVariant, modelPath: whisperPath)
         }
     }
 
@@ -642,9 +667,11 @@ final class AppModel {
         }
     }
 
-    /// The user's own words and built-in tech names, which Parakeet prefers when audio is close.
+    /// The user's own custom/trained words for Parakeet's CTC keyword booster.
+    /// Generic built-in brand hints stay in `DictationVocabularySnapper` so ordinary words like
+    /// "change" or "open" aren't acoustically replaced by unrelated built-in tech names.
     var fileTranscriptionVocabulary: [String] {
-        DictationContextHints.prioritized(customWords: DictationContextHints.builtInWords + DictationVocabulary.terms(from: dictationTerms),
+        DictationContextHints.prioritized(customWords: DictationVocabulary.terms(from: dictationTerms),
                                           modeHints: [], nearbyHints: [], learnedWords: dataset.vocabulary)
     }
 
@@ -678,6 +705,160 @@ final class AppModel {
         }
     }
 
+    // MARK: - Batch file queue
+
+    func enqueueFileTranscriptions(_ urls: [URL], autoStart: Bool = true) {
+        let existingActive = Set(
+            fileTranscriptionWorkspace.queue.compactMap { item -> URL? in
+                switch item.status {
+                case .queued, .transcribing: item.url.standardizedFileURL
+                case .completed, .failed: nil
+                }
+            }
+        )
+        var seen = existingActive
+        var added = 0
+        for url in urls where url.isFileURL {
+            let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+            guard !isDirectory else { continue }
+            let standardized = url.standardizedFileURL
+            guard seen.insert(standardized).inserted else { continue }
+            fileTranscriptionWorkspace.queue.append(FileTranscriptionQueueItem(url: url))
+            added += 1
+        }
+        if autoStart, added > 0 {
+            startFileTranscriptionQueue()
+        }
+    }
+
+    func startFileTranscriptionQueue() {
+        guard !fileTranscriptionWorkspace.isQueueRunning else { return }
+        guard !fileTranscriber.isTranscribing,
+              !whisperFileTranscriber.isTranscribing,
+              !whisperFileTranscriber.isDownloading,
+              !parakeetFileTranscriber.isTranscribing else { return }
+        guard fileTranscriptionWorkspace.queue.contains(where: { $0.status == .queued }) else { return }
+
+        fileTranscriptionWorkspace.isQueueRunning = true
+        fileTranscriptionQueueTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                self.fileTranscriptionWorkspace.isQueueRunning = false
+                self.fileTranscriptionQueueTask = nil
+            }
+            while !Task.isCancelled {
+                guard let nextIndex = self.fileTranscriptionWorkspace.queue.firstIndex(where: { $0.status == .queued }) else {
+                    break
+                }
+                let item = self.fileTranscriptionWorkspace.queue[nextIndex]
+                self.fileTranscriptionWorkspace.queue[nextIndex].status = .transcribing
+                self.fileTranscriptionWorkspace.selectedURL = item.url
+
+                let outcome = await self.runQueuedFileTranscription(for: item)
+                if let currentIndex = self.fileTranscriptionWorkspace.queue.firstIndex(where: { $0.id == item.id }) {
+                    self.fileTranscriptionWorkspace.queue[currentIndex].status = outcome
+                }
+            }
+        }
+    }
+
+    func cancelFileQueue() {
+        fileTranscriptionQueueTask?.cancel()
+        if fileTranscriber.isTranscribing { fileTranscriber.cancel() }
+        if parakeetFileTranscriber.isTranscribing { parakeetFileTranscriber.cancel() }
+        if whisperFileTranscriber.isTranscribing { whisperFileTranscriber.cancelTranscription() }
+        for index in fileTranscriptionWorkspace.queue.indices {
+            if fileTranscriptionWorkspace.queue[index].status == .transcribing {
+                fileTranscriptionWorkspace.queue[index].status = .queued
+            }
+        }
+    }
+
+    func removeFileQueueItem(_ id: UUID) {
+        fileTranscriptionWorkspace.queue.removeAll { item in
+            guard item.id == id else { return false }
+            return item.status != .transcribing
+        }
+    }
+
+    func retryFileQueueItem(_ id: UUID) {
+        guard let index = fileTranscriptionWorkspace.queue.firstIndex(where: { $0.id == id }),
+              case .failed = fileTranscriptionWorkspace.queue[index].status else { return }
+        fileTranscriptionWorkspace.queue[index].status = .queued
+        startFileTranscriptionQueue()
+    }
+
+    func clearCompletedFileQueue() {
+        fileTranscriptionWorkspace.queue.removeAll { item in
+            switch item.status {
+            case .completed, .failed: true
+            case .queued, .transcribing: false
+            }
+        }
+    }
+
+    private func runQueuedFileTranscription(for item: FileTranscriptionQueueItem) async -> FileTranscriptionQueueItem.Status {
+        let engine = fileTranscriptionWorkspace.engine
+        let sessionID = UUID()
+        let languageIdentifier: String = switch engine {
+        case .parakeet: "en"
+        case .apple: dictationLanguage
+        case .whisperKit: whisperFileTranscriber.selectedLanguage
+        }
+        fileTranscriptionWorkspace.activeSessionID = sessionID
+        fileTranscriptionWorkspace.activeSourceName = item.fileName
+        fileTranscriptionWorkspace.activeLanguageIdentifier = languageIdentifier
+        fileTranscriptionWorkspace.activeModelVariant = engine == .whisperKit
+            ? whisperFileTranscriber.selectedVariant.rawValue
+            : nil
+
+        switch engine {
+        case .parakeet:
+            parakeetFileTranscriber.transcribe(file: item.url, engine: parakeet,
+                                               vocabulary: fileTranscriptionVocabulary, sessionID: sessionID)
+            while parakeetFileTranscriber.isTranscribing && !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(120))
+            }
+            if Task.isCancelled {
+                parakeetFileTranscriber.cancel()
+                return .queued
+            }
+            if let error = parakeetFileTranscriber.error { return .failed(error) }
+            if parakeetFileTranscriber.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return .failed("No speech detected.")
+            }
+            return .completed(sessionID: sessionID)
+
+        case .apple:
+            await fileTranscriber.transcribe(file: item.url, localeIdentifier: languageIdentifier, sessionID: sessionID)
+            if Task.isCancelled {
+                fileTranscriber.cancel()
+                return .queued
+            }
+            if let error = fileTranscriber.error { return .failed(error) }
+            if fileTranscriber.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return .failed("No speech detected.")
+            }
+            return .completed(sessionID: sessionID)
+
+        case .whisperKit:
+            whisperFileTranscriber.transcribe(file: item.url, languageIdentifier: languageIdentifier,
+                                              vocabularyHints: fileTranscriptionVocabulary, sessionID: sessionID)
+            while whisperFileTranscriber.isTranscribing && !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(120))
+            }
+            if Task.isCancelled {
+                whisperFileTranscriber.cancelTranscription()
+                return .queued
+            }
+            if let error = whisperFileTranscriber.error { return .failed(error) }
+            if whisperFileTranscriber.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return .failed("No speech detected.")
+            }
+            return .completed(sessionID: sessionID)
+        }
+    }
+
     func start() {
         guard !started else { return }
         started = true
@@ -700,8 +881,10 @@ final class AppModel {
         pruneDictationHistory()
         updateMotionActivity()
         syncCaptureMode()
-        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
-                                               object: nil, queue: .main) { [weak self] _ in
+        appActivationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil, queue: .main
+        ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.refreshFunctionKeyStatus()
                 self?.syncSilentControlKey()
@@ -714,14 +897,20 @@ final class AppModel {
     }
 
     private var accessibilityWatcherTask: Task<Void, Never>?
+    private var appActivationObserver: NSObjectProtocol?
 
     func startAccessibilityWatcher() {
         guard accessibilityWatcherTask == nil else { return }
+        var lastTrusted = AXIsProcessTrusted()
         accessibilityWatcherTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1.5))
                 guard let self, !Task.isCancelled else { break }
-                self.refreshAccessibilityState()
+                let trusted = AXIsProcessTrusted()
+                if trusted != lastTrusted {
+                    lastTrusted = trusted
+                    self.refreshAccessibilityState()
+                }
             }
         }
     }
@@ -1490,6 +1679,7 @@ final class AppModel {
     }
 
     private func insertDictationTextAsync() async {
+        guard !isInsertingDictation else { return }
         guard selectedTextEditTarget == nil else {
             insertion.report("Review the selected-text preview in Transforms before applying it.")
             return
@@ -1513,13 +1703,14 @@ final class AppModel {
             return
         }
 
+        isInsertingDictation = true
+        defer { isInsertingDictation = false }
+
         if let target = capturedInsertionTarget {
             guard let app = dictationTargetApp else {
                 insertion.report("The original app is no longer available. Nothing was inserted.")
                 return
             }
-            isInsertingDictation = true
-            defer { isInsertingDictation = false }
             if await insertion.insert(text, into: target) {
                 didInsertCurrentDictation = true
                 dictationNotice = nil
@@ -1547,7 +1738,7 @@ final class AppModel {
             return
         }
 
-        if insertion.insert(text) {
+        if await insertion.insertAsync(text) {
             didInsertCurrentDictation = true
             dictationNotice = nil
         } else if insertion.requiresReviewAfterInsertion {
@@ -1647,6 +1838,11 @@ final class AppModel {
         selectedTextEditDraft = ""
         selectedTextEditStatus = nil
         selectedTextEditApplied = false
+        if let sinkID = selectedEditAudioSinkID {
+            audio.sink.remove(sinkID)
+            selectedEditAudioSinkID = nil
+        }
+        selectedEditAudio.reset()
         selectedEditTranscriber.clear()
     }
 
@@ -1829,7 +2025,14 @@ final class AppModel {
     /// The engine History would use to re-run this entry's audio.
     func retranscribeEngine(for entry: DictationHistoryEntry) -> DictationEngine? {
         guard let held = heldHistoryAudio, held.entryID == entry.id else { return nil }
-        return held.engine == .parakeet ? .appleSpeech : .parakeet
+        switch held.engine {
+        case .parakeet:
+            return whisperFileTranscriber.selectedModelIsDownloaded ? .whisperKit : .appleSpeech
+        case .whisperKit:
+            return parakeet.isDownloaded ? .parakeet : .appleSpeech
+        case .appleSpeech:
+            return whisperFileTranscriber.selectedModelIsDownloaded ? .whisperKit : .parakeet
+        }
     }
 
     func retranscribeState(for entry: DictationHistoryEntry) -> DictationHistoryActionState {
@@ -1840,6 +2043,10 @@ final class AppModel {
             if !parakeet.isDownloaded { problem = "Download Parakeet in Settings to re-transcribe" }
             else if !parakeet.model.supports(localeIdentifier: activeDictationLanguageIdentifier) {
                 problem = "Parakeet doesn’t know this language"
+            }
+        case .whisperKit?:
+            if !whisperFileTranscriber.selectedModelIsDownloaded {
+                problem = "Download a WhisperKit model in Settings to re-transcribe"
             }
         case .appleSpeech?:
             if SFSpeechRecognizer.authorizationStatus() != .authorized { problem = "Allow Speech Recognition to re-transcribe" }
@@ -1880,6 +2087,7 @@ final class AppModel {
         retranscribingDictationID = entry.id
         isFinalizingDictation = true
         activeDictationUsesParakeet = engine == .parakeet
+        activeDictationUsesWhisperKit = engine == .whisperKit
         activeDictationEngine = engine
         finishingAudioOverride = held.buffers
         defer {
@@ -1893,11 +2101,19 @@ final class AppModel {
             }
         }
         if engine == .parakeet {
-            if let text = await parakeetText(held.buffers) {
+            if let text = await parakeetText(held.buffers, peakLevelOverride: 1.0) {
                 activeParakeetNeedsReview = false
                 await finishDictation(rawText: text, recognitionError: nil)
             } else {
                 endRetranscribe(failure: "Parakeet couldn’t transcribe this recording. The entry is unchanged.")
+            }
+            return
+        }
+        if engine == .whisperKit {
+            if let text = await whisperText(held.buffers) {
+                await finishDictation(rawText: text, recognitionError: nil)
+            } else {
+                endRetranscribe(failure: "WhisperKit couldn’t transcribe this recording. The entry is unchanged.")
             }
             return
         }
@@ -2097,6 +2313,16 @@ final class AppModel {
         screen = .dictation
     }
 
+    func correctLastDictation() {
+        if let latest = dictationHistory.first {
+            restoreDictation(latest)
+        } else {
+            screen = .dictation
+        }
+        openMainWindow?()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
     func restoreRawTranscript() {
         guard !audio.isRunning, !isFinalizingDictation, !transcriber.isFinalizing,
               !rawDictationText.isEmpty else { return }
@@ -2197,6 +2423,11 @@ final class AppModel {
         startAccessibilityWatcher()
     }
 
+    func openSettings(_ section: SettingsView.Section) {
+        UserDefaults.standard.set(section.rawValue, forKey: "settingsSection")
+        screen = .settings
+    }
+
     func refreshAccessibilityState() {
         insertion.refreshAuthorization()
         refreshFunctionKeyStatus()
@@ -2218,7 +2449,7 @@ final class AppModel {
               mode != .automatic, vocabulary.utf8.count <= DictationAppProfile.maximumCustomizationBytes,
               (profileAlreadyExists || dictationAppProfiles.count < DictatorPersonalDataBackup.maximumAppProfiles),
               languageIdentifier.map({ language in
-                  DictationLanguage.onDevice.contains { $0.identifier == language }
+                  DictationLanguage.isSupported(language)
               }) ?? true,
               snippets.map({ $0.utf8.count <= DictationAppProfile.maximumCustomizationBytes && DictationSnippetExpander.validation(for: $0).invalidLines.isEmpty }) ?? true,
               correctionRules.map({ $0.utf8.count <= DictationAppProfile.maximumCustomizationBytes && DictationCorrectionRules.validation(for: $0).invalidLines.isEmpty }) ?? true,
@@ -2279,15 +2510,20 @@ final class AppModel {
         }
         timing.mark("pasteTarget")
         capturedInsertionTargetName = capturedInsertionTarget?.applicationName
+            ?? capturedPasteTarget?.applicationName
+            ?? (isDictator ? nil : target?.localizedName)
         dictationTargetApp = isDictator ? nil : target
         dictationHasTarget = insertion.isEnabled && (capturedInsertionTarget != nil || capturedPasteTarget != nil || dictationTargetApp != nil)
         Logger(subsystem: "com.ruddvz.dictator", category: "insertion")
             .notice("start insertTarget=\(self.capturedInsertionTarget != nil) pasteTarget=\(self.capturedPasteTarget != nil) hasTargetApp=\(self.dictationTargetApp != nil)")
         timing.mark("logFocus")
         let targetBundleIdentifier = isDictator ? nil : target?.bundleIdentifier
+        let targetWindowTitle = isDictator ? nil : target.flatMap { insertion.focusedWindowTitle(for: $0.processIdentifier) }
+        capturedInsertionWindowTitle = targetWindowTitle
         let profileSettings = DictationAppProfile.resolve(
             requestedMode: dictationMode,
             bundleIdentifier: targetBundleIdentifier,
+            windowTitle: targetWindowTitle,
             profiles: dictationAppProfiles,
             globalVocabulary: dictationTerms,
             globalLanguageIdentifier: dictationLanguage,
@@ -2295,7 +2531,8 @@ final class AppModel {
             globalCorrectionRules: dictationCorrectionRules,
             globalCleansFillers: cleansDictationFillers)
         activeDictationMode = profileSettings.mode
-        activeDictationTone = dictationToneSettings.tone(forBundle: targetBundleIdentifier, mode: profileSettings.mode)
+        activeDictationTone = dictationToneSettings.tone(
+            forBundle: targetBundleIdentifier, windowTitle: targetWindowTitle, mode: profileSettings.mode)
         activeUsageCategory = UsageCategory.category(mode: profileSettings.mode, bundleIdentifier: targetBundleIdentifier)
         activeDictationLanguageIdentifier = profileSettings.languageIdentifier
         activeDictationSnippets = profileSettings.snippets
@@ -2309,18 +2546,24 @@ final class AppModel {
         captureDictationProfileName = profileSettings.appName
         captureDictationWritingStylePresetID = profileSettings.writingStylePresetID
         let nearbyHints = usesNearbyTextHints ? insertion.nearbyContextHints() : []
+        lastDictationNearbyHints = nearbyHints
         usedNearbyTextHints = !nearbyHints.isEmpty
         timing.mark("nearbyText")
         let usesParakeet = usesParakeet(for: activeDictationLanguageIdentifier)
+        let usesWhisperKit = usesWhisperKit()
         activeDictationUsesParakeet = usesParakeet
-        activeDictationEngine = usesParakeet ? .parakeet : .appleSpeech
+        activeDictationUsesWhisperKit = usesWhisperKit
+        activeDictationEngine = usesParakeet ? .parakeet : (usesWhisperKit ? .whisperKit : .appleSpeech)
         activeParakeetNeedsReview = false
         lastParakeetConfidence = nil
         lastParakeetPeakLevel = nil
         if usesParakeet { parakeet.warmUp() }
+        if usesWhisperKit, let whisperPath = whisperFileTranscriber.selectedModelPath {
+            whisperDictation.warmUp(variant: whisperFileTranscriber.selectedVariant, modelPath: whisperPath)
+        }
         timing.mark("parakeetWarmUp")
-        // With Parakeet, Apple Speech only shows words while you talk, and only if it's already allowed.
-        let showsApplePreview = !usesParakeet || SFSpeechRecognizer.authorizationStatus() == .authorized
+        // With Parakeet or WhisperKit, Apple Speech only shows words while you talk, and only if allowed.
+        let showsApplePreview = (!usesParakeet && !usesWhisperKit) || SFSpeechRecognizer.authorizationStatus() == .authorized
 
         // Open the microphone while Speech gets ready, and buffer what it hears, so words
         // spoken during the start aren't lost.
@@ -2342,7 +2585,7 @@ final class AppModel {
             timing.report("superseded")
             return
         }
-        guard speechReady || usesParakeet, audio.isRunning else {
+        guard speechReady || usesParakeet || usesWhisperKit, audio.isRunning else {
             timing.report("failed")
             transcriber.stop()
             audio.stop()
@@ -2368,9 +2611,14 @@ final class AppModel {
         timing.mark("cueAndMute")
         // Only needed when the dictation finishes, so prewarm asynchronously off the critical start path.
         if usesSmartCleanup {
+            let mode = activeDictationMode
+            let targetApp = capturedInsertionTargetName
+            let windowTitle = capturedInsertionWindowTitle
+            let vocab = smartCleanupVocabulary(customWords: profileSettings.vocabulary, nearbyHints: nearbyHints)
             Task { @MainActor [weak self] in
                 guard let self, self.dictationStartGeneration == generation else { return }
-                self.smartCleanupSession = DictationSmartCleanup.prepare()
+                self.smartCleanupSession = DictationSmartCleanup.prepare(
+                    mode: mode, targetApp: targetApp, windowTitle: windowTitle, vocabulary: vocab)
             }
         }
         timing.mark("smartCleanup")
@@ -2378,10 +2626,10 @@ final class AppModel {
         lastDictationDuration = nil
         let customWords = profileSettings.vocabulary
         lastDictationContextualStrings = DictationContextHints.prioritized(
-                                                                           customWords: DictationContextHints.builtInWords + customWords,
+                                                                           customWords: customWords,
                                                                            modeHints: Self.modeHints(for: activeDictationMode),
                                                                            nearbyHints: nearbyHints,
-                                                                           learnedWords: dataset.vocabulary)
+                                                                           learnedWords: dataset.vocabulary + DictationContextHints.builtInWords)
         let started = speechReady
             ? await transcriber.start(sink: audio.sink, localeIdentifier: activeDictationLanguageIdentifier,
                                       contextualStrings: lastDictationContextualStrings)
@@ -2400,9 +2648,9 @@ final class AppModel {
             captureGate.release(.dictation)
             return
         }
-        if started { beginLiveTyping(usesParakeet: usesParakeet) }
-        if !started, usesParakeet {
-            // No live preview; Parakeet still gets the whole recording on release.
+        if started { beginLiveTyping(usesParakeet: usesParakeet || usesWhisperKit) }
+        if !started, usesParakeet || usesWhisperKit {
+            // No live preview; Parakeet/WhisperKit still gets the whole recording on release.
             transcriber.stop()
             if stopsWhenStarted {
                 stopsWhenStarted = false
@@ -2438,10 +2686,16 @@ final class AppModel {
         lastDictationDuration = dictationStartedAt.map { Date().timeIntervalSince($0) }
         dictationStartedAt = nil
         let usesParakeet = activeDictationUsesParakeet
+        let usesWhisperKit = activeDictationUsesWhisperKit
         Task { @MainActor [weak self] in
             guard let self else { return }
-            // Apple's preview keeps finalizing meanwhile, as the fallback if Parakeet fails.
+            // Apple's preview keeps finalizing meanwhile, as the fallback if Parakeet/WhisperKit fails.
             if usesParakeet, let text = await parakeetText(retainedAudio.snapshot()) {
+                transcriber.stop()
+                await finishDictation(rawText: text, recognitionError: nil)
+                return
+            }
+            if usesWhisperKit, let text = await whisperText(retainedAudio.snapshot()) {
                 transcriber.stop()
                 await finishDictation(rawText: text, recognitionError: nil)
                 return
@@ -2456,17 +2710,37 @@ final class AppModel {
         dictationEngine == .parakeet && parakeet.isDownloaded && parakeet.model.supports(localeIdentifier: localeIdentifier)
     }
 
+    private func usesWhisperKit() -> Bool {
+        dictationEngine == .whisperKit && whisperFileTranscriber.selectedModelIsDownloaded
+    }
+
+    private func smartCleanupVocabulary(customWords: [String], nearbyHints: [String] = []) -> [String] {
+        DictationContextHints.prioritized(
+            customWords: customWords,
+            modeHints: [],
+            nearbyHints: nearbyHints,
+            learnedWords: dataset.vocabulary + DictationContextHints.builtInWords,
+            limit: 35
+        )
+    }
+
     /// Recognizes a recording with Parakeet, then applies the vocabulary Apple Speech would get as
     /// hints. Nil when Parakeet fails or hears nothing, so the caller can fall back to Apple Speech.
-    private func parakeetText(_ recorded: [AVAudioPCMBuffer]) async -> String? {
-        let peakLevel = audio.peakLevel
+    private func parakeetText(_ recorded: [AVAudioPCMBuffer], peakLevelOverride: Float? = nil) async -> String? {
+        let peakLevel = peakLevelOverride ?? audio.peakLevel
         activeParakeetNeedsReview = ParakeetAutoInsertGate.requiresReview(peakLevel: peakLevel, confidence: nil)
         lastParakeetConfidence = nil
         lastParakeetPeakLevel = peakLevel
         guard !recorded.isEmpty else { return nil }
         do {
-            let vocabulary = lastDictationContextualStrings.filter { !Self.allModeHints.contains($0) }
-            let transcript = try await parakeet.transcribe(recorded, vocabulary: vocabulary)
+            let snapperTerms = lastDictationContextualStrings.filter { !Self.allModeHints.contains($0) }
+            let boostTerms = DictationContextHints.prioritized(
+                customWords: activeDictationVocabulary,
+                modeHints: [],
+                nearbyHints: [],
+                learnedWords: dataset.vocabulary
+            )
+            let transcript = try await parakeet.transcribe(recorded, vocabulary: boostTerms)
             let model = parakeet.model.rawValue
             lastParakeetConfidence = transcript.confidence
             activeParakeetNeedsReview = ParakeetAutoInsertGate.requiresReview(
@@ -2474,9 +2748,43 @@ final class AppModel {
             parakeetLog.info("\(model, privacy: .public): \(transcript.processingSeconds, format: .fixed(precision: 3), privacy: .public) s for \(transcript.audioSeconds, format: .fixed(precision: 2), privacy: .public) s of audio, confidence \(transcript.confidence, format: .fixed(precision: 2), privacy: .public), peak \(peakLevel, format: .fixed(precision: 2), privacy: .public), auto-insert \(!self.activeParakeetNeedsReview, privacy: .public)")
             guard !transcript.text.isEmpty else { return nil }
             lastRecognitionUsedParakeet = true
-            return DictationVocabularySnapper.apply(transcript.text, terms: vocabulary)
+            lastRecognitionEngine = .parakeet
+            return DictationVocabularySnapper.apply(transcript.text, terms: snapperTerms)
         } catch {
             parakeetLog.error("Parakeet failed, using Apple Speech: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
+    private func whisperText(_ recorded: [AVAudioPCMBuffer]) async -> String? {
+        guard !recorded.isEmpty, let modelPath = whisperFileTranscriber.selectedModelPath else { return nil }
+        do {
+            let userAndContextHints = DictationContextHints.prioritized(
+                customWords: activeDictationVocabulary,
+                modeHints: [],
+                nearbyHints: lastDictationNearbyHints,
+                learnedWords: dataset.vocabulary
+            )
+            let raw = try await whisperDictation.transcribe(
+                recorded,
+                variant: whisperFileTranscriber.selectedVariant,
+                modelPath: modelPath,
+                localeIdentifier: activeDictationLanguageIdentifier,
+                vocabularyHints: userAndContextHints,
+                builtInHints: DictationContextHints.builtInWords
+            )
+            guard !raw.isEmpty else { return nil }
+            lastRecognitionUsedParakeet = false
+            lastRecognitionEngine = .whisperKit
+            let snapperTerms = DictationContextHints.prioritized(
+                customWords: userAndContextHints,
+                modeHints: [],
+                nearbyHints: [],
+                learnedWords: DictationContextHints.builtInWords
+            )
+            return DictationVocabularySnapper.apply(raw, terms: snapperTerms)
+        } catch {
+            parakeetLog.error("WhisperKit failed, using Apple Speech: \(error.localizedDescription, privacy: .public)")
             return nil
         }
     }
@@ -2486,9 +2794,10 @@ final class AppModel {
     private func finishDictation(rawText: String, recognitionError: String?) async {
         // What was recognized, and by which engine, so History can re-run it with the other one.
         let recordedForHistory = finishingAudioOverride ?? retainedAudio.snapshot()
-        let recognizedBy: DictationEngine = lastRecognitionUsedParakeet ? .parakeet : .appleSpeech
+        let recognizedBy: DictationEngine = lastRecognitionEngine ?? (lastRecognitionUsedParakeet ? .parakeet : .appleSpeech)
         finishingAudioOverride = nil
         lastRecognitionUsedParakeet = false
+        lastRecognitionEngine = nil
         resetCorrectionLearningState()
         let isRetranscribing = retranscribingDictationID != nil
         rawDictationText = rawText
@@ -2499,7 +2808,15 @@ final class AppModel {
             // The rules first (they own spoken corrections), then the on-device model for what's left.
             let ruled = DictationLocalCleanup.removeFillers(
                 from: activeDictationAppliesSpokenCorrections ? DictationBacktrack.apply(to: rawText) : rawText)
-            if let polished = await DictationSmartCleanup.clean(ruled, session: smartCleanupSession) { source = polished }
+            if let polished = await DictationSmartCleanup.clean(
+                ruled,
+                mode: activeDictationMode,
+                targetApp: capturedInsertionTargetName,
+                windowTitle: capturedInsertionWindowTitle,
+                vocabulary: smartCleanupVocabulary(customWords: activeDictationVocabulary,
+                                                   nearbyHints: lastDictationNearbyHints),
+                session: smartCleanupSession
+            ) { source = polished }
         }
         smartCleanupSession = nil
         let processed = live?.text ?? DictationTranscriptProcessor.process(
@@ -2859,7 +3176,11 @@ final class AppModel {
         }
         dictationNotice = nil
         isFinalizingDictation = true
-        if activeDictationUsesParakeet, let text = await parakeetText(recorded) {
+        if activeDictationUsesParakeet, let text = await parakeetText(recorded, peakLevelOverride: 1.0) {
+            await finishDictation(rawText: text, recognitionError: nil)
+            return
+        }
+        if activeDictationUsesWhisperKit, let text = await whisperText(recorded) {
             await finishDictation(rawText: text, recognitionError: nil)
             return
         }
@@ -3193,7 +3514,14 @@ final class AppModel {
         selectedTextEditStatus = "Starting secure on-device capture…"
         isStartingSelectedTextEdit = true
         selectedEditTranscriber.clear()
+        selectedEditAudio.reset()
         defer { isStartingSelectedTextEdit = false }
+        let usesWhisper = usesWhisperKit()
+        let usesParakeet = usesParakeet(for: dictationLanguage)
+        if usesParakeet { parakeet.warmUp() }
+        if usesWhisper, let whisperPath = whisperFileTranscriber.selectedModelPath {
+            whisperDictation.warmUp(variant: whisperFileTranscriber.selectedVariant, modelPath: whisperPath)
+        }
         await audio.start()
         guard generation == selectedTextEditGeneration,
               selectedTextEditShortcutHeld, audio.isRunning else {
@@ -3204,15 +3532,31 @@ final class AppModel {
             return
         }
 
+        if usesWhisper || usesParakeet {
+            selectedEditAudioSinkID = audio.sink.add { [selectedEditAudio] buffer, _ in
+                selectedEditAudio.append(buffer)
+            }
+        }
+        let contextualHints = DictationContextHints.prioritized(
+            customWords: DictationVocabulary.terms(from: dictationTerms),
+            modeHints: [],
+            nearbyHints: [],
+            learnedWords: dataset.vocabulary + DictationContextHints.builtInWords
+        )
         let started = await selectedEditTranscriber.start(
-            sink: audio.sink, localeIdentifier: dictationLanguage, contextualStrings: [])
+            sink: audio.sink, localeIdentifier: dictationLanguage, contextualStrings: contextualHints)
         guard generation == selectedTextEditGeneration, audio.isRunning else {
+            if let sinkID = selectedEditAudioSinkID {
+                audio.sink.remove(sinkID)
+                selectedEditAudioSinkID = nil
+            }
+            selectedEditAudio.reset()
             selectedEditTranscriber.stop()
             audio.stop()
             captureGate.release(.dictation)
             return
         }
-        guard started else {
+        guard started || usesWhisper || usesParakeet else {
             let reason = selectedEditTranscriber.error ?? "On-device speech recognition could not start."
             audio.stop()
             captureGate.release(.dictation)
@@ -3229,12 +3573,57 @@ final class AppModel {
         guard isSelectedTextEditCapturing, audio.isRunning, !isFinalizingSelectedTextEdit else { return }
         selectedTextEditShortcutHeld = false
         isFinalizingSelectedTextEdit = true
-        selectedEditTranscriber.beginFinalization()
+        if selectedEditTranscriber.isRunning { selectedEditTranscriber.beginFinalization() }
+        else { selectedEditTranscriber.stop() }
+        if let sinkID = selectedEditAudioSinkID {
+            audio.sink.remove(sinkID)
+            selectedEditAudioSinkID = nil
+        }
+        let recordedAudio = selectedEditAudio.snapshot()
+        selectedEditAudio.reset()
+        let usesWhisper = usesWhisperKit()
+        let usesParakeet = usesParakeet(for: dictationLanguage)
+        let selectedLanguage = dictationLanguage
+        let userAndLearnedHints = DictationContextHints.prioritized(
+            customWords: DictationVocabulary.terms(from: dictationTerms),
+            modeHints: [],
+            nearbyHints: [],
+            learnedWords: dataset.vocabulary
+        )
+        let snapperTerms = DictationContextHints.prioritized(
+            customWords: userAndLearnedHints,
+            modeHints: [],
+            nearbyHints: [],
+            learnedWords: DictationContextHints.builtInWords
+        )
         audio.stop()
         Task { @MainActor [weak self] in
             guard let self else { return }
-            let instruction = await selectedEditTranscriber.waitForFinalization()
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+            var resolvedInstruction: String?
+            if usesWhisper, !recordedAudio.isEmpty, let modelPath = self.whisperFileTranscriber.selectedModelPath {
+                if let text = try? await self.whisperDictation.transcribe(
+                    recordedAudio,
+                    variant: self.whisperFileTranscriber.selectedVariant,
+                    modelPath: modelPath,
+                    localeIdentifier: selectedLanguage,
+                    vocabularyHints: userAndLearnedHints,
+                    builtInHints: DictationContextHints.builtInWords
+                ), !text.isEmpty {
+                    resolvedInstruction = DictationVocabularySnapper.apply(text, terms: snapperTerms)
+                    self.selectedEditTranscriber.stop()
+                }
+            } else if usesParakeet, !recordedAudio.isEmpty {
+                if let transcript = try? await self.parakeet.transcribe(recordedAudio, vocabulary: userAndLearnedHints),
+                   !transcript.text.isEmpty {
+                    resolvedInstruction = DictationVocabularySnapper.apply(transcript.text, terms: snapperTerms)
+                    self.selectedEditTranscriber.stop()
+                }
+            }
+            if resolvedInstruction == nil {
+                let fallback = await self.selectedEditTranscriber.waitForFinalization()
+                resolvedInstruction = DictationVocabularySnapper.apply(fallback, terms: snapperTerms)
+            }
+            let instruction = (resolvedInstruction ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             selectedEditTranscriber.clear()
             isSelectedTextEditCapturing = false
             isFinalizingSelectedTextEdit = false
@@ -3400,7 +3789,11 @@ final class AppModel {
         finishesWithoutTyping = true
         isFinalizingDictation = true
         finishingAudioOverride = recorded
-        if activeDictationUsesParakeet, let text = await parakeetText(recorded) {
+        if activeDictationUsesParakeet, let text = await parakeetText(recorded, peakLevelOverride: 1.0) {
+            await finishDictation(rawText: text, recognitionError: nil)
+            return
+        }
+        if activeDictationUsesWhisperKit, let text = await whisperText(recorded) {
             await finishDictation(rawText: text, recognitionError: nil)
             return
         }
@@ -3471,6 +3864,8 @@ final class AppModel {
         activeDictationEngine = settings.engine
         activeDictationUsesParakeet = settings.engine == .parakeet &&
             parakeet.model.supports(localeIdentifier: settings.languageIdentifier) && parakeet.isDownloaded
+        activeDictationUsesWhisperKit = settings.engine == .whisperKit &&
+            whisperFileTranscriber.selectedModelIsDownloaded
         activeParakeetNeedsReview = false
         lastParakeetConfidence = nil
         lastParakeetPeakLevel = nil

@@ -70,6 +70,10 @@ struct BreathRibbon: View {
 
     /// Eases toward the latest level: quick to rise with a syllable, slower to fall.
     private func advance(to time: TimeInterval) -> Double {
+        if reduceMotion {
+            smoother.value = smoother.target
+            return smoother.value
+        }
         let dt = min(0.05, time - (smoother.lastFrame ?? time))
         smoother.lastFrame = time
         let rate = smoother.target > smoother.value ? 20.0 : 8.0

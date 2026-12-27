@@ -252,7 +252,7 @@ struct SelectableCard<Footer: View>: View {
         .onHover { hovering = $0 }
         .animation(Theme.snappy, value: hovering)
         .animation(Theme.snappy, value: isSelected)
-        .accessibilityLabel("\(title). \(detail)")
+        .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
@@ -385,17 +385,22 @@ struct ListGroup<Content: View>: View {
 
 /// One list row with a hover fill and hover-revealed trailing actions.
 struct ListRow<Leading: View, Actions: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ViewBuilder var leading: Leading
     @ViewBuilder var actions: Actions
     @State private var hovering = false
+    @FocusState private var actionsFocused: Bool
+
+    private var showsActions: Bool { hovering || actionsFocused }
 
     var body: some View {
         HStack(alignment: .center, spacing: Theme.s3) {
             leading
             Spacer(minLength: Theme.s2)
             HStack(spacing: Theme.s0) { actions }
-                .opacity(hovering ? 1 : 0)
-                .offset(x: hovering ? 0 : Theme.s2)
+                .focused($actionsFocused)
+                .opacity(showsActions ? 1 : 0)
+                .offset(x: showsActions || reduceMotion ? 0 : Theme.s2)
         }
         .padding(.horizontal, Theme.rowPaddingH)
         .padding(.vertical, Theme.s3)
@@ -404,7 +409,7 @@ struct ListRow<Leading: View, Actions: View>: View {
         .overlay(alignment: .top) { RowDivider() }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .animation(Theme.snappy, value: hovering)
+        .animation(Theme.snappy, value: showsActions)
     }
 }
 
@@ -532,6 +537,7 @@ struct UnderlineTabs<Value: Hashable>: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
             Spacer()
         }
@@ -574,6 +580,7 @@ struct EmptyState<Action: View>: View {
 /// "Copied" for `Motion.confirmHold`, then back. The width holds the longer title, so nothing
 /// beside it shifts. VoiceOver hears "Copied" announced.
 struct CopyButton: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var title = "Copy"
     var action: () -> Void
     @State private var copied = false
@@ -598,7 +605,7 @@ struct CopyButton: View {
                 Label(copied ? "Copied" : title, icon: copied ? .check : .copy)
                     .contentTransition(.opacity)
                     .id(copied)
-                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))
             }
         }
         .buttonStyle(SecondaryButtonStyle())
@@ -671,7 +678,7 @@ struct SignalPlot: View {
                 var axis = Path()
                 axis.move(to: CGPoint(x: 0, y: mid))
                 axis.addLine(to: CGPoint(x: size.width, y: mid))
-                context.stroke(axis, with: .color(.secondary.opacity(0.3)), lineWidth: 0.5)
+                context.stroke(axis, with: .color(Theme.hairline), lineWidth: Theme.hairlineWidth)
 
                 let width = max(range.upperBound - range.lowerBound, 1e-3)
                 for channel in channels {
@@ -692,6 +699,7 @@ struct SignalPlot: View {
 }
 
 struct LevelMeter: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var value: Double
     var marker: Double?
     var tint: Color = Theme.signal
@@ -703,14 +711,14 @@ struct LevelMeter: View {
                 Capsule().fill(tint.gradient)
                     .frame(width: geo.size.width * min(max(value, 0), 1))
                 if let marker {
-                    Rectangle().fill(.primary)
+                    Rectangle().fill(Theme.ink)
                         .frame(width: Theme.ruleWidth)
                         .offset(x: geo.size.width * min(max(marker, 0), 1) - Theme.ruleWidth / 2)
                 }
             }
         }
         .frame(height: Theme.s2)
-        .animation(.linear(duration: 0.08), value: value)
+        .animation(reduceMotion ? nil : .linear(duration: 0.08), value: value)
     }
 }
 
@@ -762,6 +770,11 @@ struct HoldToCaptureButton: View {
                     pressed = false
                     onEnd()
                 })
+        .onDisappear {
+            guard pressed else { return }
+            pressed = false
+            onEnd()
+        }
     }
 }
 
@@ -860,6 +873,8 @@ struct LabProgress: View {
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(current ? .isSelected : [])
+                .accessibilityValue(step.done ? "Completed" : "Not completed")
                 if index < steps.count - 1 {
                     Rectangle()
                         .fill(step.done ? Theme.signalEdge : Theme.hairline)
@@ -1071,12 +1086,14 @@ struct SearchField: View {
     var accessibilityLabel: String? = nil
     /// Shown as a trailing ×, and run on Esc.
     var onClose: (() -> Void)? = nil
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         HStack(spacing: Theme.iconGap) {
             Glyph(.search).foregroundStyle(Theme.ink3)
             TextField(prompt, text: $text)
                 .textFieldStyle(.plain)
+                .focused($isFocused)
                 .frame(width: width)
                 .frame(maxWidth: width == nil ? .infinity : nil)
                 .accessibilityLabel(accessibilityLabel ?? prompt)
@@ -1086,11 +1103,18 @@ struct SearchField: View {
                     .labelStyle(.iconOnly)
                     .buttonStyle(.plain)
                     .foregroundStyle(Theme.ink3)
+                    .frame(width: Theme.chipHeight, height: Theme.chipHeight)
+                    .contentShape(Rectangle())
             }
         }
         .font(.hkCallout)
         .padding(.horizontal, Theme.s3)
         .frame(height: Theme.fieldHeight)
         .surface(.outlined, radius: Theme.controlRadius)
+        .onAppear {
+            if onClose != nil {
+                isFocused = true
+            }
+        }
     }
 }

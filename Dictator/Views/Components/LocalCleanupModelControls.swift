@@ -5,6 +5,7 @@ import SwiftUI
 struct LocalCleanupModelControls: View {
     var isLocked = false
     private var localModel = LocalCleanupModel.shared
+    @State private var confirmRemoveModel = false
 
     init(isLocked: Bool = false) {
         self.isLocked = isLocked
@@ -17,6 +18,9 @@ struct LocalCleanupModelControls: View {
                 ProgressView(value: localModel.downloadFraction)
                     .tint(Theme.signal)
                     .accessibilityLabel("Downloading the cleanup model")
+                Text("\(Int(localModel.downloadFraction * 100))%")
+                    .font(.hkMeta.monospacedDigit())
+                    .foregroundStyle(Theme.ink2)
                 Button("Cancel") { localModel.cancelDownload() }
                     .buttonStyle(SecondaryButtonStyle())
             }
@@ -28,9 +32,16 @@ struct LocalCleanupModelControls: View {
         default:
             HStack(spacing: Theme.s2) {
                 if localModel.isDownloaded {
-                    Button("Remove model") { localModel.removeModel() }
+                    Button("Remove model") { confirmRemoveModel = true }
                         .buttonStyle(SecondaryButtonStyle())
                         .disabled(localModel.isBusy || isLocked)
+                        .confirmationDialog("Remove the local cleanup model?", isPresented: $confirmRemoveModel,
+                                            titleVisibility: .visible) {
+                            Button("Remove model", role: .destructive) { localModel.removeModel() }
+                            Button("Cancel", role: .cancel) {}
+                        } message: {
+                            Text("Polished cleanup will pause until you download it again.")
+                        }
                 } else {
                     Button(downloadTitle) { localModel.download() }
                         .buttonStyle(PrimaryButtonStyle())

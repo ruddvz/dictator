@@ -75,7 +75,7 @@ struct StyleView: View {
                         SelectableCard(title: level.rawValue, detail: level.detail,
                                        isSelected: currentCleanupLevel == level,
                                        action: { setCleanupLevel(level) }) {
-                            VoiceSample(text: level.sampleAfter(hasAI: DictationSmartCleanup.isAvailable),
+                            VoiceSample(text: level.sampleAfter(hasAI: level == .polished ? true : DictationSmartCleanup.isAvailable),
                                         isSelected: currentCleanupLevel == level)
                         }
                         // Polished needs Apple Intelligence or the local model; without either it can't be chosen.
@@ -115,6 +115,11 @@ struct StyleView: View {
                 }
             }
         }
+        .onChange(of: DictationSmartCleanup.isAvailable) { _, available in
+            if !available && model.polishesWithAppleIntelligence {
+                model.polishesWithAppleIntelligence = false
+            }
+        }
     }
 
     /// Without Apple Intelligence, Polished runs on a small model you download here.
@@ -139,10 +144,18 @@ struct StyleView: View {
 
     /// "Applies in Messages, WhatsApp and Signal." as one plain sentence.
     private var appsRow: some View {
-        Text("Applies in \(context.exampleApps.formatted(.list(type: .and))).")
-            .font(.hkCallout)
-            .foregroundStyle(Theme.ink2)
-            .fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: Theme.s2) {
+            Text("Applies in \(context.exampleApps.formatted(.list(type: .and))).")
+                .font(.hkCallout)
+                .foregroundStyle(Theme.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("App profiles →") {
+                model.openSettings(.cleanup)
+            }
+            .buttonStyle(.plain)
+            .font(.hkCallout.weight(.medium))
+            .foregroundStyle(Theme.signal)
+        }
     }
 }
 

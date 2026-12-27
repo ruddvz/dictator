@@ -198,11 +198,14 @@ private struct EvaluationResultView: View {
                         Text(result.labels[row]).font(.hkMeta).gridColumnAlignment(.trailing)
                         ForEach(result.labels.indices, id: \.self) { col in
                             let count = result.confusion[row][col]
+                            let actual = result.labels[row]
+                            let predicted = result.labels[col]
                             Text("\(count)")
                                 .font(.hkCaption.monospacedDigit())
                                 .frame(minWidth: Theme.controlHeight, minHeight: Theme.chipHeight)
                                 .background((row == col ? Theme.success : Theme.danger)
-                                    .opacity(Double(count) / Double(total) * 0.7))
+                                    .opacity(Double(count) / Double(total) * 0.45))
+                                .accessibilityLabel("\(count) of \(total) \(actual) predicted as \(predicted)")
                         }
                     }
                 }

@@ -40,8 +40,7 @@ struct OnboardingView: View {
         .onAppear { syncPracticeCapture() }
         .onChange(of: flow.step) { _, step in
             syncPracticeCapture()
-            NSAccessibility.post(element: NSApplication.shared, notification: .announcementRequested,
-                                 userInfo: [.announcement: step.title, .priority: NSNumber(value: 50)])
+            AccessibilityNotification.Announcement(step.title).post()
         }
         .onDisappear {
             model.practiceKeepsDictationInApp = false
@@ -310,7 +309,7 @@ private struct PermissionCard: View {
     var body: some View {
         HStack(alignment: .center, spacing: Theme.s4) {
             // The glyph alone, sage once granted: no circle tile behind it.
-            Glyph(permission == .microphone ? .mic : .keyboard, size: Theme.iconL)
+            Glyph(permission == .microphone ? .mic : permission == .speechRecognition ? .waveform : .keyboard, size: Theme.iconL)
                 .foregroundStyle(status == .granted ? Theme.signal : Theme.ink2)
                 .frame(width: Theme.iconXL, height: Theme.iconXL)
             VStack(alignment: .leading, spacing: Theme.s0) {
@@ -343,8 +342,7 @@ private struct PermissionCard: View {
             }
         }
         .card(padding: Theme.s4)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(permission.title): \(permission.statusLine(for: status))")
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -358,6 +356,7 @@ private struct MicTestStep: View {
     @State private var meter = AudioService()
     @State private var check = MicCheck()
     @State private var micAllowed = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+    @State private var meterStartTask: Task<Void, Never>?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -396,7 +395,11 @@ private struct MicTestStep: View {
         }
         .animation(Theme.gentle, value: check.heardVoice)
         .onAppear(perform: startMeter)
-        .onDisappear { meter.stop() }
+        .onDisappear {
+            meterStartTask?.cancel()
+            meterStartTask = nil
+            meter.stop()
+        }
         .onChange(of: meter.level) { _, level in
             check.ingest(level)
             if check.heardVoice {
@@ -411,7 +414,10 @@ private struct MicTestStep: View {
         // Never ask for the microphone from here, and never fight a dictation or meeting for it.
         guard micAllowed, model.captureGate.owner == nil, !model.audio.isRunning else { return }
         meter.selectedDeviceID = model.audio.selectedDeviceID
-        Task { await meter.start() }
+        meterStartTask?.cancel()
+        meterStartTask = Task {
+            await meter.start()
+        }
     }
 }
 
@@ -462,6 +468,10 @@ private struct ShortcutStep: View {
         .animation(Theme.gentle, value: pressedOnce)
         .onAppear { install(keycaps) }
         .onDisappear(perform: uninstall)
+        .onChange(of: model.dictationShortcut) { _, _ in install(keycaps) }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+            lit.removeAll()
+        }
         .onChange(of: heldByModel) { _, held in if held { pressed() } }
     }
 
@@ -605,6 +615,7 @@ private struct PracticeStep: View {
         cleaned = CleanupPreview.clean(spoken)
         isExample = true
         fieldText = cleaned
+        passed()
     }
 }
 

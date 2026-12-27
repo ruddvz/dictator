@@ -1,6 +1,26 @@
 import Foundation
 import Observation
 
+struct FileTranscriptionQueueItem: Identifiable, Equatable {
+    enum Status: Equatable {
+        case queued
+        case transcribing
+        case completed(sessionID: UUID)
+        case failed(String)
+    }
+
+    let id: UUID
+    let url: URL
+    var fileName: String { url.lastPathComponent }
+    var status: Status
+
+    init(id: UUID = UUID(), url: URL, status: Status = .queued) {
+        self.id = id
+        self.url = url
+        self.status = status
+    }
+}
+
 @MainActor @Observable
 final class FileTranscriptionWorkspace {
     var selectedURL: URL?
@@ -9,9 +29,11 @@ final class FileTranscriptionWorkspace {
     var activeLanguageIdentifier = ""
     var activeModelVariant: String?
     var engine: FileTranscriptionEngine = .parakeet
+    var queue: [FileTranscriptionQueueItem] = []
+    var isQueueRunning = false
 
     func shouldRestoreLatest(isBusy: Bool) -> Bool {
-        !isBusy && selectedURL == nil && activeSessionID == nil && activeSourceName == nil
+        !isBusy && !isQueueRunning && selectedURL == nil && activeSessionID == nil && activeSourceName == nil
     }
 }
 

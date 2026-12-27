@@ -106,7 +106,7 @@ final class AudioService {
     private(set) var devices: [AudioDevices.Device] = []
     private(set) var activeDeviceName: String?
     private(set) var error: String?
-    /// `nil` means "system default input".
+    /// `nil` means "automatic (preferred order, then system default)".
     var selectedDeviceID: AudioDeviceID? {
         didSet {
             guard oldValue != selectedDeviceID else { return }
@@ -116,6 +116,21 @@ final class AudioService {
                 return
             }
         }
+    }
+    var preferredDeviceNames: [String] = UserDefaults.standard.stringArray(forKey: "preferredMicrophoneOrder") ?? [] {
+        didSet { UserDefaults.standard.set(preferredDeviceNames, forKey: "preferredMicrophoneOrder") }
+    }
+
+    nonisolated static func resolvedDeviceID(selected: AudioDeviceID?,
+                                             preferredNames: [String],
+                                             in devices: [AudioDevices.Device]) -> AudioDeviceID? {
+        if let selected { return selected }
+        for name in preferredNames {
+            if let match = devices.first(where: { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }) {
+                return match.id
+            }
+        }
+        return nil
     }
 
     @ObservationIgnored let sink = AudioSink()
@@ -188,7 +203,11 @@ final class AudioService {
         }
 
         let engineStart = ProcessInfo.processInfo.systemUptime
-        let deviceID = selectedDeviceID ?? AudioDevices.defaultInputID()
+        refreshDevices()
+        let resolvedDevice = Self.resolvedDeviceID(selected: selectedDeviceID,
+                                                   preferredNames: preferredDeviceNames,
+                                                   in: devices)
+        let deviceID = resolvedDevice ?? AudioDevices.defaultInputID()
         let mailbox = levelMailbox
         sink.setLevelHandler { [weak self, mailbox] level in
             guard mailbox.offer(level) else { return }
@@ -199,7 +218,7 @@ final class AudioService {
                 self.peakLevel = max(self.peakLevel, update.peak)
             }
         }
-        let result = await Self.buildAndStart(selectedDevice: selectedDeviceID, sink: sink)
+        let result = await Self.buildAndStart(selectedDevice: resolvedDevice, sink: sink)
         guard case .started(let box) = result else {
             if case .failed(let message) = result, generation == startGeneration { error = message }
             sink.setLevelHandler(nil)

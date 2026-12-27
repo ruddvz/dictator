@@ -37,11 +37,10 @@ struct InsightsView: View {
                 categoriesCard.reveal(4)
                 if ledger.totalDictations > 0 {
                     Button("Reset insights…") { confirmReset = true }
-                        .buttonStyle(.plain)
-                        .font(.hkCaption)
-                        .foregroundStyle(Theme.ink2)
+                        .buttonStyle(DestructiveButtonStyle())
                         .confirmationDialog("Reset insights?", isPresented: $confirmReset) {
                             Button("Reset", role: .destructive) { model.resetUsageInsights() }
+                            Button("Cancel", role: .cancel) {}
                         } message: {
                             Text("Clears these totals and your streak. History is not changed.")
                         }
@@ -56,19 +55,38 @@ struct InsightsView: View {
     private var figureRow: some View {
         let wpm = ledger.wordsPerMinute ?? 0
         let ratio = Double(wpm) / Double(UsageLedger.typingWordsPerMinute)
-        return HStack(alignment: .top, spacing: Theme.s5) {
-            Metric(value: ledger.totalWords.formatted(), label: wordsLabel, isLead: true)
-            figureDivider
-            Metric(value: ledger.totalDictations.formatted(), label: ledger.totalDictations == 1 ? "Dictation" : "Dictations")
-            figureDivider
-            Metric(value: wpm == 0 ? "–" : wpm.formatted(), label: "Words per minute")
-            figureDivider
-            Metric(value: wpm == 0 ? "–" : ratio.formatted(.number.precision(.fractionLength(1))) + "×",
-                   label: "Typing speed")
-                .help("Compared with typing at about \(UsageLedger.typingWordsPerMinute) words per minute")
-            figureDivider
-            Metric(value: ledger.wordsCleaned.formatted(), label: "Words cleaned up")
-                .help("Fillers, spoken corrections and your rules, fixed on this Mac.")
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: Theme.s5) {
+                Metric(value: ledger.totalWords.formatted(), label: wordsLabel, isLead: true)
+                figureDivider
+                Metric(value: ledger.totalDictations.formatted(), label: ledger.totalDictations == 1 ? "Dictation" : "Dictations")
+                figureDivider
+                Metric(value: wpm == 0 ? "–" : wpm.formatted(), label: "Words per minute")
+                figureDivider
+                Metric(value: wpm == 0 ? "–" : ratio.formatted(.number.precision(.fractionLength(1))) + "×",
+                       label: "Typing speed")
+                    .help("Compared with typing at about \(UsageLedger.typingWordsPerMinute) words per minute")
+                figureDivider
+                Metric(value: ledger.wordsCleaned.formatted(), label: "Words cleaned up")
+                    .help("Fillers, spoken corrections and your rules, fixed on this Mac.")
+            }
+            VStack(alignment: .leading, spacing: Theme.s4) {
+                HStack(alignment: .top, spacing: Theme.s5) {
+                    Metric(value: ledger.totalWords.formatted(), label: wordsLabel, isLead: true)
+                    figureDivider
+                    Metric(value: ledger.totalDictations.formatted(), label: ledger.totalDictations == 1 ? "Dictation" : "Dictations")
+                    figureDivider
+                    Metric(value: wpm == 0 ? "–" : wpm.formatted(), label: "Words per minute")
+                }
+                HStack(alignment: .top, spacing: Theme.s5) {
+                    Metric(value: wpm == 0 ? "–" : ratio.formatted(.number.precision(.fractionLength(1))) + "×",
+                           label: "Typing speed")
+                        .help("Compared with typing at about \(UsageLedger.typingWordsPerMinute) words per minute")
+                    figureDivider
+                    Metric(value: ledger.wordsCleaned.formatted(), label: "Words cleaned up")
+                        .help("Fillers, spoken corrections and your rules, fixed on this Mac.")
+                }
+            }
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -179,8 +197,13 @@ private struct VoiceProfileSection: View {
                     if profile.isUnlocked(card) { VoiceTile(title: card.title) { content(card) } }
                     else { LockedTile(card: card, remaining: card.unlocksAt - profile.dictations) }
                 }
-                Text("Read from your last \(profile.historyCount) saved dictation\(profile.historyCount == 1 ? "" : "s") on this Mac.")
-                    .font(.hkCaption).foregroundStyle(Theme.ink2)
+                if profile.historyCount > 0 {
+                    Text("Read from your last \(profile.historyCount) saved dictation\(profile.historyCount == 1 ? "" : "s") on this Mac.")
+                        .font(.hkCaption).foregroundStyle(Theme.ink2)
+                } else {
+                    Text("History saving is currently off. Turn it on in Settings › Data & privacy to refresh your voice profile.")
+                        .font(.hkCaption).foregroundStyle(Theme.ink2)
+                }
             }
         }
     }
@@ -387,15 +410,16 @@ private struct InsightsHeatmap: View {
                         .accessibilityLabel("\(day.formatted(date: .long, time: .omitted)): \(count) dictation\(count == 1 ? "" : "s")")
                     }
                 }
-                .reveal(column / 4, distance: Theme.s1) // the weeks fill in left to right
+                .reveal(column / 8, distance: Theme.s1) // the weeks fill in left to right
             }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Dictation activity for the last \(weeks) weeks")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Dictation activity for the last \(weeks) weeks: \(counts.values.reduce(0, +)) dictations across \(counts.filter { $0.value > 0 }.count) active days")
     }
 }
 
 private struct CategoryBar: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var category: UsageCategory
     var words: Int
     var share: Double
@@ -424,7 +448,7 @@ private struct CategoryBar: View {
             }
             .frame(height: Theme.chipHeight)
             .background(Theme.track, in: RoundedRectangle(cornerRadius: Theme.r3, style: .continuous))
-            .onAppear { withAnimation(Theme.reducesMotion ? Theme.calm : .spring(response: 0.9, dampingFraction: 0.86).delay(0.25)) { grown = true } }
+            .onAppear { withAnimation(reduceMotion ? Theme.calm : Theme.gentle.delay(0.25)) { grown = true } }
             HStack(spacing: Theme.s2) {
                 Text(category.rawValue).foregroundStyle(Theme.ink2)
                 Spacer(minLength: 0)

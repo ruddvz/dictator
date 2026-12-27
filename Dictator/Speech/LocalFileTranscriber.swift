@@ -22,6 +22,7 @@ final class LocalFileTranscriber {
     @ObservationIgnored private var authorizationTask: Task<LocalPermissionOutcome, Never>?
     @ObservationIgnored private var authorizationRequestID: UUID?
     @ObservationIgnored private var completion: CheckedContinuation<Void, Never>?
+    @ObservationIgnored private var inactivityTimeoutTask: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored var onSessionUpdate: ((FileTranscriptionSession) -> Void)?
     @ObservationIgnored private(set) var activeSessionID = UUID()
@@ -86,6 +87,7 @@ final class LocalFileTranscriber {
         guard currentGeneration == generation else { return }
 
         status = "Transcribing on this Mac…"
+        resetInactivityTimeout(generation: currentGeneration)
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             completion = continuation
             let request = SFSpeechURLRecognitionRequest(url: url)
@@ -113,6 +115,8 @@ final class LocalFileTranscriber {
         authorizationRequestID = nil
         authorizationTask?.cancel()
         authorizationTask = nil
+        inactivityTimeoutTask?.cancel()
+        inactivityTimeoutTask = nil
         task?.cancel()
         task = nil
         isTranscribing = false
@@ -153,7 +157,12 @@ final class LocalFileTranscriber {
         guard receivedGeneration == generation, isTranscribing else { return }
         if let value { text = value }
         if let valueCues { cues = SubtitleCueLimiter.clamp(valueCues, to: sourceDuration) }
-        guard isFinal || message != nil else { return }
+        guard isFinal || message != nil else {
+            resetInactivityTimeout(generation: generation)
+            return
+        }
+        inactivityTimeoutTask?.cancel()
+        inactivityTimeoutTask = nil
         task = nil
         isTranscribing = false
         if let message {
@@ -167,6 +176,24 @@ final class LocalFileTranscriber {
         persistActiveSessionIfNeeded()
         completion?.resume()
         completion = nil
+    }
+
+    private func resetInactivityTimeout(generation currentGeneration: Int) {
+        inactivityTimeoutTask?.cancel()
+        inactivityTimeoutTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(45))
+            guard let self, !Task.isCancelled, self.generation == currentGeneration, self.isTranscribing else { return }
+            self.task?.cancel()
+            self.task = nil
+            self.isTranscribing = false
+            self.error = self.text.isEmpty
+                ? "Local transcription timed out before Apple Speech returned a result."
+                : "Transcription timed out. The partial transcript is kept."
+            self.status = nil
+            self.persistActiveSessionIfNeeded()
+            self.completion?.resume()
+            self.completion = nil
+        }
     }
 
     private func finish(error message: String) {

@@ -213,6 +213,9 @@ private struct DictatorMenu: View {
 
         Menu("Language") {
             Picker("Language", selection: $model.dictationLanguage) {
+                if model.dictationEngine == .whisperKit {
+                    Text(DictationLanguage.autoDetect.name).tag(DictationLanguage.autoIdentifier)
+                }
                 // The same on-device list as Settings, so any saved language shows as selected.
                 ForEach(DictationLanguage.onDevice) { language in
                     Text(language.name).tag(language.identifier)
@@ -221,8 +224,7 @@ private struct DictatorMenu: View {
             .pickerStyle(.inline)
             Divider()
             Button("More Languages…") {
-                model.screen = .settings
-                UserDefaults.standard.set(SettingsView.Section.dictation.rawValue, forKey: "settingsSection")
+                model.openSettings(.dictation)
                 model.openMainWindow?()
                 NSApp.activate(ignoringOtherApps: true)
             }
@@ -232,15 +234,17 @@ private struct DictatorMenu: View {
             Picker("Engine", selection: $model.dictationEngine) {
                 Text("Apple Speech").tag(DictationEngine.appleSpeech)
                 if model.parakeet.isDownloaded {
-                    Text("Parakeet (more accurate)").tag(DictationEngine.parakeet)
+                    Text("Parakeet (fast)").tag(DictationEngine.parakeet)
+                }
+                if model.whisperFileTranscriber.selectedModelIsDownloaded {
+                    Text("WhisperKit (best accuracy)").tag(DictationEngine.whisperKit)
                 }
             }
             .pickerStyle(.inline)
-            if !model.parakeet.isDownloaded {
+            if !model.parakeet.isDownloaded || !model.whisperFileTranscriber.selectedModelIsDownloaded {
                 Divider()
-                Button("Download Parakeet…") {
-                    model.screen = .settings
-                    UserDefaults.standard.set(SettingsView.Section.dictation.rawValue, forKey: "settingsSection")
+                Button("Download Speech Models…") {
+                    model.openSettings(.dictation)
                     model.openMainWindow?()
                     NSApp.activate(ignoringOtherApps: true)
                 }
@@ -278,6 +282,11 @@ private struct DictatorMenu: View {
                 Task { await model.pasteLastDictationAgain() }
             }
             .disabled(lastText.isEmpty)
+
+            Button("Correct Last Dictation…") {
+                model.correctLastDictation()
+            }
+            .disabled(lastText.isEmpty && model.dictationHistory.isEmpty)
         }
 
         Divider()

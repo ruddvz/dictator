@@ -128,8 +128,8 @@ struct PersonalizationView: View {
                                   options: PersonalizationSection.allCases.map { ($0, $0.rawValue) },
                                   count: { count(for: $0) })
                     .onChange(of: section) { _, _ in query = "" }
+                    searchControl
                 }
-                .overlay(alignment: .topTrailing) { searchControl }
 
                 Group {
                     switch section {
@@ -181,22 +181,21 @@ struct PersonalizationView: View {
     private var searchControl: some View {
         HStack(spacing: Theme.s2) {
             if searching || !query.isEmpty {
-                TextField("Search \(section.rawValue.lowercased())", text: $query)
-                    .textFieldStyle(.plain)
-                    .font(.hkCallout)
-                    .frame(width: Theme.searchWidth)
-                    .accessibilityLabel("Search \(section.rawValue.lowercased())")
-                    .onExitCommand { query = ""; searching = false }
-                    .transition(.opacity.combined(with: .move(edge: .trailing)))
-            }
-            Button(searching ? "Close search" : "Search", icon: searching ? .close : .search) {
-                withAnimation(Theme.snappy) {
-                    if searching { query = "" }
-                    searching.toggle()
+                SearchField(prompt: "Search \(section.rawValue.lowercased())", text: $query,
+                            accessibilityLabel: "Search \(section.rawValue.lowercased())") {
+                    withAnimation(Theme.snappy) {
+                        query = ""
+                        searching = false
+                    }
                 }
+                .transition(.opacity.combined(with: .move(edge: .trailing)))
+            } else {
+                Button("Search", icon: .search) {
+                    withAnimation(Theme.snappy) { searching = true }
+                }
+                .buttonStyle(IconButtonStyle())
+                .help("Search")
             }
-            .buttonStyle(IconButtonStyle())
-            .help(searching ? "Close search" : "Search")
         }
     }
 
@@ -207,7 +206,7 @@ struct PersonalizationView: View {
                       query.isEmpty ? "Add a short cue and the text it should become." : "Try another cue or phrase.")
         } else {
             ListGroup {
-                ForEach(filteredSnippets) { entry in
+                ForEach(Array(filteredSnippets.enumerated()), id: \.offset) { _, entry in
                     ListRow {
                         HStack(spacing: Theme.s2) {
                             Text(entry.cue).font(.hkBody.weight(.medium))
@@ -263,7 +262,7 @@ struct PersonalizationView: View {
                       query.isEmpty ? "Add what Dictator hears and what you meant." : "Try another phrase.")
         } else {
             ListGroup {
-                ForEach(filteredCorrections) { rule in
+                ForEach(Array(filteredCorrections.enumerated()), id: \.offset) { _, rule in
                     ListRow {
                         HStack(spacing: Theme.s2) {
                             Text(rule.cue).font(.hkBody).foregroundStyle(Theme.ink2).strikethrough(color: Theme.ink3)
@@ -344,7 +343,7 @@ struct PersonalizationView: View {
                   : "\(validation.validCount) ready. Check line\(validation.invalidLines.count == 1 ? "" : "s") \(validation.invalidLines.map(String.init).joined(separator: ", ")).",
                   icon: validation.invalidLines.isEmpty ? .checkCircle : .warning)
                 .font(.hkCaption)
-                .foregroundStyle(validation.invalidLines.isEmpty ? Theme.ink2 : Theme.finishing)
+                .foregroundStyle(validation.invalidLines.isEmpty ? Theme.ink2 : Theme.danger)
         }
         .font(.hkCallout)
         .tint(Theme.ink2)
@@ -469,7 +468,7 @@ private struct PersonalizationEntryEditor: View {
                            hint: "Used as an on-device recognition hint.", autofocus: true)
             } else {
                 SheetField(label: section == .corrections ? "Recognized phrase" : "Spoken cue",
-                           prompt: section == .corrections ? "For example: Dictator" : "For example: my email",
+                           prompt: section == .corrections ? "For example: dictate her" : "For example: my email",
                            text: $cue,
                            hint: section == .corrections
                                ? "Replaces whole-word matches in the transcript."

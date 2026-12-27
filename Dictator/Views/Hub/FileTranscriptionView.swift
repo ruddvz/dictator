@@ -8,6 +8,7 @@ struct FileTranscriptionView: View {
     @State private var historySearch = ""
     @State private var pendingSaveTask: Task<Void, Never>?
     @State private var confirmClearHistory = false
+    @State private var confirmRemoveWhisperModel = false
     @State private var isDropTargeted = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -17,7 +18,14 @@ struct FileTranscriptionView: View {
     private var historySessions: [FileTranscriptionSession] { model.fileTranscriptionSessions }
     private var parakeet: ParakeetFileTranscriber { model.parakeetFileTranscriber }
     private var isBusy: Bool {
-        transcription.isTranscribing || whisper.isTranscribing || whisper.isDownloading || parakeet.isTranscribing
+        transcription.isTranscribing || whisper.isTranscribing || whisper.isDownloading || parakeet.isTranscribing || workspace.isQueueRunning
+    }
+    private var canTranscribeWithSelectedEngine: Bool {
+        switch workspace.engine {
+        case .parakeet: model.parakeet.isDownloaded
+        case .apple: true
+        case .whisperKit: model.whisperFileTranscriber.selectedModelIsDownloaded
+        }
     }
     private var currentText: String {
         switch workspace.engine { case .parakeet: parakeet.text; case .apple: transcription.text; case .whisperKit: whisper.text }
@@ -57,6 +65,10 @@ struct FileTranscriptionView: View {
 
                 sourceCard
 
+                if !workspace.queue.isEmpty {
+                    queueCard
+                }
+
                 SettingsGroup(title: "Engine") {
                     SettingsRow(title: "Speech engine",
                                 detail: !currentText.isEmpty && !isBusy ? "Clear the transcript to change engine."
@@ -89,9 +101,16 @@ struct FileTranscriptionView: View {
                                     detail: whisper.selectedModelIsDownloaded ? "On this Mac." : "Not downloaded yet.") {
                             HStack(spacing: Theme.s2) {
                                 if whisper.selectedModelIsDownloaded {
-                                    Button("Remove") { whisper.removeSelectedModel() }
+                                    Button("Remove") { confirmRemoveWhisperModel = true }
                                         .buttonStyle(DestructiveButtonStyle())
                                         .disabled(isBusy)
+                                        .confirmationDialog("Remove \(whisper.selectedVariant.rawValue) WhisperKit model?",
+                                                            isPresented: $confirmRemoveWhisperModel, titleVisibility: .visible) {
+                                            Button("Remove model", role: .destructive) { whisper.removeSelectedModel() }
+                                            Button("Cancel", role: .cancel) {}
+                                        } message: {
+                                            Text("You can download it again later from Files.")
+                                        }
                                 } else if !whisper.isDownloading {
                                     Button("Download") { whisper.downloadSelectedModel() }
                                         .buttonStyle(PrimaryButtonStyle())
@@ -141,7 +160,7 @@ struct FileTranscriptionView: View {
         .onChange(of: currentText) { _, _ in scheduleSessionSave() }
         .onDisappear {
             pendingSaveTask?.cancel()
-            persistActiveSession()
+            if !isBusy { persistActiveSession() }
         }
         .confirmationDialog(!model.fileTranscriptionHistoryArchiveUnreadable
                             ? "Delete all saved file transcripts?" : "Remove unreadable transcript archive?",
@@ -203,7 +222,7 @@ struct FileTranscriptionView: View {
                             .font(.hkCallout)
                             .foregroundStyle(Theme.ink2)
                     } else {
-                        Text("M4A, MP3, WAV, MOV and more. Audio is never kept.")
+                        Text("M4A, MP3, WAV, MOV — choose or drop one file or a batch. Audio is never kept.")
                             .font(.hkCaption)
                             .foregroundStyle(Theme.ink3)
                     }
@@ -230,9 +249,7 @@ struct FileTranscriptionView: View {
                     Label(isBusy ? "Working…" : "Transcribe", icon: isBusy ? .clock : .waveform)
                 }
                 .buttonStyle(PrimaryButtonStyle())
-                .disabled(workspace.selectedURL == nil || isBusy ||
-                          (workspace.engine == .whisperKit && !whisper.selectedModelIsDownloaded) ||
-                          (workspace.engine == .parakeet && !model.parakeet.isDownloaded))
+                .disabled(workspace.selectedURL == nil || isBusy || !canTranscribeWithSelectedEngine)
             }
         }
         .padding(.horizontal, Theme.cardPaddingL)
@@ -246,10 +263,112 @@ struct FileTranscriptionView: View {
         .animation(Theme.fade, value: isDropTargeted)
         .contentShape(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
         .dropDestination(for: URL.self) { urls, _ in
-            guard !isBusy, let url = urls.first, url.isFileURL else { return false }
-            selectFile(url)
-            return true
+            handlePickedOrDroppedURLs(urls)
         } isTargeted: { isDropTargeted = $0 }
+    }
+
+    private var queueCard: some View {
+        let completedCount = workspace.queue.filter {
+            if case .completed = $0.status { return true }
+            return false
+        }.count
+        let hasQueued = workspace.queue.contains { $0.status == .queued }
+        let hasFinished = workspace.queue.contains {
+            switch $0.status {
+            case .completed, .failed: true
+            case .queued, .transcribing: false
+            }
+        }
+
+        return PageSection("Batch queue") {
+            HStack(spacing: Theme.s2) {
+                Text("\(completedCount)/\(workspace.queue.count)")
+                    .font(.hkMeta.monospacedDigit())
+                    .foregroundStyle(Theme.ink3)
+                if workspace.isQueueRunning {
+                    Button("Stop queue") { model.cancelFileQueue() }
+                        .buttonStyle(SecondaryButtonStyle())
+                } else if hasQueued {
+                    Button("Start queue", icon: .play) { model.startFileTranscriptionQueue() }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .disabled(!canTranscribeWithSelectedEngine || isBusy)
+                }
+                if hasFinished {
+                    Button("Clear finished") { model.clearCompletedFileQueue() }
+                        .buttonStyle(SecondaryButtonStyle())
+                }
+            }
+        } content: {
+            ListGroup {
+                ForEach(workspace.queue) { item in
+                    ListRow {
+                        VStack(alignment: .leading, spacing: Theme.s0) {
+                            Text(item.fileName)
+                                .font(.hkRowTitle)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            queueStatusView(for: item.status)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    } actions: {
+                        queueRowActions(for: item)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func queueStatusView(for status: FileTranscriptionQueueItem.Status) -> some View {
+        switch status {
+        case .queued:
+            Text("Queued")
+                .font(.hkCaption)
+                .foregroundStyle(Theme.ink3)
+        case .transcribing:
+            Text(currentStatus ?? "Transcribing…")
+                .font(.hkCaption)
+                .foregroundStyle(Theme.signal)
+                .lineLimit(1)
+        case .completed:
+            Text("Completed")
+                .font(.hkCaption)
+                .foregroundStyle(Theme.signal)
+        case .failed(let message):
+            Label(message, icon: .warning)
+                .font(.hkCaption)
+                .foregroundStyle(Theme.danger)
+                .lineLimit(1)
+        }
+    }
+
+    @ViewBuilder
+    private func queueRowActions(for item: FileTranscriptionQueueItem) -> some View {
+        switch item.status {
+        case .queued:
+            Button("Remove \(item.fileName)", icon: .close) { model.removeFileQueueItem(item.id) }
+                .buttonStyle(IconButtonStyle())
+                .help("Remove from queue")
+        case .transcribing:
+            EmptyView()
+        case .completed(let sessionID):
+            if let session = historySessions.first(where: { $0.id == sessionID }) {
+                Button("Open", icon: .document) { restore(session) }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .disabled(isBusy)
+            }
+            Button("Remove \(item.fileName)", icon: .close) { model.removeFileQueueItem(item.id) }
+                .buttonStyle(IconButtonStyle())
+                .help("Remove from queue")
+        case .failed:
+            Button("Retry", icon: .refresh) { model.retryFileQueueItem(item.id) }
+                .buttonStyle(IconButtonStyle())
+                .disabled(!canTranscribeWithSelectedEngine || isBusy)
+                .help("Retry transcription")
+            Button("Remove \(item.fileName)", icon: .close) { model.removeFileQueueItem(item.id) }
+                .buttonStyle(IconButtonStyle())
+                .help("Remove from queue")
+        }
     }
 
     private var transcriptCard: some View {
@@ -276,6 +395,11 @@ struct FileTranscriptionView: View {
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
+                    CopyButton {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(currentText, forType: .string)
+                    }
+                    .disabled(isBusy)
                     Button("SRT") { save(content: SubtitleFormatter.srt(currentCues), fileExtension: "srt", type: UTType(filenameExtension: "srt") ?? .plainText) }
                         .buttonStyle(SecondaryButtonStyle())
                         .disabled(currentCues.isEmpty)
@@ -304,6 +428,7 @@ struct FileTranscriptionView: View {
                     Menu {
                         Button(!model.fileTranscriptionHistoryArchiveUnreadable ? "Delete all…" : "Remove unreadable archive…",
                                role: .destructive) { confirmClearHistory = true }
+                            .disabled(isBusy)
                     } label: {
                         Glyph(.more)
                     }
@@ -346,6 +471,7 @@ struct FileTranscriptionView: View {
                         } actions: {
                             Button("Delete \(session.sourceName)", icon: .trash) { delete(session) }
                                 .buttonStyle(IconButtonStyle())
+                                .disabled(isBusy)
                                 .help("Delete")
                         }
                     }
@@ -381,6 +507,7 @@ struct FileTranscriptionView: View {
             }
         } else {
             whisper.transcribe(file: selectedURL, languageIdentifier: languageIdentifier,
+                               vocabularyHints: model.fileTranscriptionVocabulary,
                                sessionID: sessionID)
         }
     }
@@ -441,12 +568,52 @@ struct FileTranscriptionView: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.audio, .movie, .quickTimeMovie, .mpeg4Movie]
         panel.allowsOtherFileTypes = true
-        panel.allowsMultipleSelection = false
+        panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
-        panel.prompt = "Choose Recording"
-        if panel.runModal() == .OK, let url = panel.url {
-            selectFile(url)
+        panel.prompt = "Choose Recordings"
+        if panel.runModal() == .OK {
+            _ = handlePickedOrDroppedURLs(panel.urls)
         }
+    }
+
+    @discardableResult
+    private func handlePickedOrDroppedURLs(_ urls: [URL]) -> Bool {
+        var validFiles: [URL] = []
+        var sawDirectory = false
+        for url in urls where url.isFileURL {
+            let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+            if isDirectory {
+                sawDirectory = true
+            } else {
+                validFiles.append(url)
+            }
+        }
+        guard !validFiles.isEmpty else {
+            if sawDirectory {
+                exportMessage = "Drop audio or video files, not folders."
+            }
+            return false
+        }
+        if !workspace.isQueueRunning && workspace.queue.isEmpty && validFiles.count == 1 {
+            guard !isBusy else { return false }
+            selectFile(validFiles[0])
+            return true
+        }
+        if !isBusy {
+            guard persistActiveSession() else { return false }
+            pendingSaveTask?.cancel()
+            transcription.clear()
+            whisper.clear()
+            parakeet.clear()
+        }
+        let canAutoStart = canTranscribeWithSelectedEngine && !isBusy
+        model.enqueueFileTranscriptions(validFiles, autoStart: canAutoStart)
+        if !canAutoStart && !isBusy {
+            exportMessage = "Queued \(validFiles.count) files. Download the selected model before starting."
+        } else {
+            exportMessage = nil
+        }
+        return true
     }
 
     private func selectFile(_ url: URL) {

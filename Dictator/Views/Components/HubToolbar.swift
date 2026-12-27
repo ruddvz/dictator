@@ -527,7 +527,7 @@ struct KeyboardShortcutsSheet: View {
             Row(icon: .cursor, title: "Paste again", detail: "Types the last output at your cursor",
                 keys: [model.insertion.shortcut.label]),
             Row(icon: .undo, title: "Undo insertion", detail: "Replaces the original field contents",
-                keys: ["⌥⇧U"]),
+                keys: [TextInsertionService.undoShortcut.label]),
             Row(icon: .silent, title: "Silent capture", detail: "Silent Lab: capture one mouthed word",
                 keys: [model.captureShortcut.label]),
             Row(icon: .sidebar, title: "Hide or show the sidebar", detail: "In this window", keys: ["⌃⌘S"]),

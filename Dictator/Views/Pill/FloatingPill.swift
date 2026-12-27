@@ -249,8 +249,10 @@ final class FloatingPillController {
 
     /// Slides the pill along the bottom edge with the pointer, then remembers where it was left.
     private func drag(ended: Bool) {
-        guard let panel, let screen = screen ?? NSScreen.main else { return }
-        let visible = screen.visibleFrame
+        let activeScreen = PillPlacement.screenUnderPointer() ?? screen ?? NSScreen.main ?? NSScreen.screens.first
+        guard let panel, let activeScreen else { return }
+        if ended { screen = activeScreen }
+        let visible = activeScreen.visibleFrame
         let mouseX = NSEvent.mouseLocation.x
         let start = dragStart ?? (mouseX, panel.frame.midX)
         dragStart = ended ? nil : start
@@ -403,6 +405,13 @@ struct FloatingPillView: View {
                              transcript: model.transcriber.text, keepsFinishedText: model.showsFinishedTranscript)
     }
 
+    private var activeCardKey: String {
+        let noticeMessage = model.dictationNotice?.message ?? ""
+        let meetingID = model.meetingNotes.resultNoteID?.uuidString ?? ""
+        let meetingNotice = model.meetingNotes.notice ?? ""
+        return "\(cardState == .hidden)|\(noticeMessage)|\(meetingID)|\(meetingNotice)"
+    }
+
     var body: some View {
         VStack(spacing: Theme.s2) {
             if cardState != .hidden {
@@ -445,6 +454,7 @@ struct FloatingPillView: View {
             .onGeometryChange(for: CGSize.self) { $0.size } action: { onSize($0) }
             .animation(.spring(response: 0.34, dampingFraction: 0.78), value: phase)
             .animation(.spring(response: 0.34, dampingFraction: 0.78), value: cardState)
+            .onChange(of: activeCardKey) { _, _ in isHoveringCard = false }
             .animation(.spring(response: 0.34, dampingFraction: 0.78), value: showsControls)
             .onChange(of: idleIsHidden, initial: true) { _, hidden in onIdleHidden(hidden) }
             .animation(Theme.snappy, value: hint)
@@ -867,6 +877,7 @@ struct FloatingPillView: View {
                                      paused: isHoveringCard, size: 22, help: "Close (Esc)") {
                     model.dismissFinishedTranscript()
                 }
+                .id(model.completedDictationCount)
             }
             ScrollView(.vertical, showsIndicators: false) {
                 Text(model.transcriber.text.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -912,6 +923,10 @@ struct FloatingPillView: View {
                 Button {
                     model.copyDictationText()
                     copied = true
+                    Task {
+                        try? await Task.sleep(for: .seconds(Motion.confirmHold))
+                        copied = false
+                    }
                 } label: {
                     if copied {
                         Text("Copied")
@@ -1029,6 +1044,10 @@ struct FloatingPillView: View {
             Button(noticeCopied ? "Copied" : "Copy") {
                 model.copyDictationText()
                 noticeCopied = true
+                Task {
+                    try? await Task.sleep(for: .seconds(Motion.confirmHold))
+                    noticeCopied = false
+                }
             }
             .buttonStyle(NoticeButtonStyle(prominent: !notice.canPasteAgain && !notice.isReview))
             .help("Copy the text to the clipboard")
@@ -1071,13 +1090,46 @@ struct FloatingPillView: View {
     @ViewBuilder
     private var pillMenu: some View {
         microphoneChoices
+        Picker("Writing Mode", selection: Binding(get: { model.dictationMode },
+                                                  set: { model.dictationMode = $0 })) {
+            ForEach(DictationMode.allCases) { Text($0.rawValue).tag($0) }
+        }
+        .disabled(model.audio.isRunning || model.audio.isStarting)
+        Picker("Engine", selection: Binding(get: { model.dictationEngine },
+                                            set: { model.dictationEngine = $0 })) {
+            Text("Apple Speech").tag(DictationEngine.appleSpeech)
+            if model.parakeet.isDownloaded {
+                Text("Parakeet (fast)").tag(DictationEngine.parakeet)
+            }
+            if model.whisperFileTranscriber.selectedModelIsDownloaded {
+                Text("WhisperKit (best accuracy)").tag(DictationEngine.whisperKit)
+            }
+        }
+        .disabled(model.audio.isRunning || model.audio.isStarting)
+        Menu("Language") {
+            Picker("Language", selection: Binding(get: { model.dictationLanguage },
+                                                  set: { model.dictationLanguage = $0 })) {
+                if model.dictationEngine == .whisperKit {
+                    Text(DictationLanguage.autoDetect.name).tag(DictationLanguage.autoIdentifier)
+                }
+                ForEach(DictationLanguage.onDevice) { language in
+                    Text(language.name).tag(language.identifier)
+                }
+            }
+            .pickerStyle(.inline)
+        }
+        .disabled(model.audio.isRunning || model.audio.isStarting)
         Toggle("Dictation Sounds", isOn: Binding(get: { model.playsDictationSounds },
                                                        set: { model.playsDictationSounds = $0 }))
         Divider()
         Button("Move to Center") { onCentre() }
         if model.meetingNotes.isCapturing || model.meetingNotes.isStarting {
             Button(model.meetingNotes.isStarting ? "Cancel Meeting Start" : "Stop Meeting and Save") {
-                model.meetingNotes.stop()
+                if model.meetingNotes.isStarting {
+                    model.meetingNotes.cancelStarting()
+                } else {
+                    model.meetingNotes.stop()
+                }
             }
         } else {
             Button("Record Meeting") { model.startMeeting() }
@@ -1089,6 +1141,8 @@ struct FloatingPillView: View {
         }
         .disabled(model.meetingNotes.isCapturing || model.meetingNotes.isStarting)
         Button("Open Meeting Notes") { model.openMeetingNotes() }
+        Button("Correct Last Dictation…") { model.correctLastDictation() }
+            .disabled(model.dictationHistory.isEmpty && model.transcriber.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         Button("Open Dictator") {
             model.screen = .dictation
             model.openMainWindow?()
@@ -1117,6 +1171,7 @@ struct FloatingPillView: View {
                 .frame(width: Metrics.timerWidth, alignment: .trailing)
         }
         .transition(.opacity)
+        .accessibilityHidden(true)
     }
 
     private var accessibilityLabel: String {
@@ -1261,6 +1316,7 @@ private struct NoticeButtonStyle: ButtonStyle {
 /// Wispr Flow's notices. Hovering the card (`paused`) refills it and holds it open. With no
 /// duration it is a plain ring and the card stays until it is closed.
 struct CountdownCloseButton: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var duration: TimeInterval?
     var paused = false
     var size: CGFloat = 26
@@ -1275,11 +1331,11 @@ struct CountdownCloseButton: View {
             ZStack {
                 Circle().strokeBorder(Theme.ink.opacity(0.22), lineWidth: 1.5)
                 if let duration {
-                    TimelineView(.animation(minimumInterval: 1 / 30, paused: paused)) { context in
+                    TimelineView(.animation(minimumInterval: reduceMotion ? 0.5 : 1 / 30, paused: paused)) { context in
                         let left = paused ? 1 : max(0, 1 - context.date.timeIntervalSince(startedAt) / duration)
                         Circle()
                             .inset(by: 0.75)
-                            .trim(from: 0, to: left)
+                            .trim(from: 0, to: reduceMotion ? 1 : left)
                             .stroke(Theme.ink.opacity(0.85), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
                             .rotationEffect(.degrees(-90))
                             .onChange(of: left <= 0) { _, done in

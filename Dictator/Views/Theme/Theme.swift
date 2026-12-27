@@ -339,6 +339,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .contentShape(RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
             .scaleEffect(Theme.pressed(configuration.isPressed, scale: 0.97, reduceMotion: reduceMotion))
             .onHover { hovering = $0 }
+            .animation(Theme.fade, value: hovering)
             .animation(Theme.snappy, value: configuration.isPressed)
             .animation(Theme.fade, value: hovering)
     }
@@ -369,6 +370,7 @@ struct SecondaryButtonStyle: ButtonStyle {
             .contentShape(RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
             .scaleEffect(Theme.pressed(configuration.isPressed, scale: 0.97, reduceMotion: reduceMotion))
             .onHover { hovering = $0 }
+            .animation(Theme.fade, value: hovering)
             .animation(Theme.snappy, value: configuration.isPressed)
             .animation(Theme.fade, value: hovering)
     }
@@ -393,6 +395,7 @@ struct DestructiveButtonStyle: ButtonStyle {
             .contentShape(RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
             .scaleEffect(Theme.pressed(configuration.isPressed, scale: 0.97, reduceMotion: reduceMotion))
             .onHover { hovering = $0 }
+            .animation(Theme.fade, value: hovering)
             .animation(Theme.snappy, value: configuration.isPressed)
     }
 }
@@ -488,6 +491,7 @@ struct KeycapShortcut: View {
 /// Stable, native state glyphs around Dictator's own ribbon mark. Status changes stay legible
 /// without continuously rebuilding a custom path while the UI is scrolling or recording.
 struct StateIcon: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     enum Phase: Equatable { case idle, listening, working, done }
 
     var phase: Phase
@@ -502,22 +506,22 @@ struct StateIcon: View {
                 Image("DictatorMenuBar").resizable().scaledToFit()
             case .listening:
                 Image(systemName: "waveform")
-                    .font(.system(size: 18, weight: .medium))
+                    .font(.system(size: Theme.iconL, weight: .medium))
                     .symbolRenderingMode(.hierarchical)
                     .scaleEffect(x: 1, y: 0.82 + normalizedLevel * 0.36)
                     .opacity(0.76 + normalizedLevel * 0.24)
-                    .animation(.linear(duration: 0.09), value: normalizedLevel)
+                    .animation(reduceMotion ? nil : .linear(duration: 0.09), value: normalizedLevel)
             case .working:
                 Image(systemName: "hourglass")
-                    .font(.system(size: 18, weight: .medium))
+                    .font(.system(size: Theme.iconL, weight: .medium))
                     .symbolRenderingMode(.hierarchical)
             case .done:
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 18, weight: .medium))
+                    .font(.system(size: Theme.iconL, weight: .medium))
                     .symbolRenderingMode(.hierarchical)
             }
         }
-        .contentTransition(.symbolEffect(.replace))
+        .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
         .accessibilityHidden(true)
     }
 }

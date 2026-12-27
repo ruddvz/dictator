@@ -85,6 +85,10 @@ public actor ParakeetRecognizer {
     /// vocabulary to a manager but not remove it, so clearing one rebuilds the manager.
     private var boostedKey: String?
     public static let maximumBoostedTerms = 100
+    /// Tighter than FluidAudio's 0.52 default so ordinary words ("change" vs "ChatGPT" ≈ 0.57,
+    /// "open" vs "OpenAI" ≈ 0.67) are never rewritten into vocabulary terms.
+    public static let minimumVocabularySimilarity: Float = 0.68
+    public static let minimumVocabularyCombinedConfidence: Float = 0.65
 
     public init() {}
 
@@ -169,7 +173,13 @@ public actor ParakeetRecognizer {
         guard !tokenized.isEmpty else { return manager }
         do {
             try await manager.configureVocabularyBoosting(
-                vocabulary: CustomVocabularyContext(terms: tokenized), ctcModels: ctcModels)
+                vocabulary: CustomVocabularyContext(
+                    terms: tokenized,
+                    minSimilarity: Self.minimumVocabularySimilarity,
+                    minCombinedConfidence: Self.minimumVocabularyCombinedConfidence
+                ),
+                ctcModels: ctcModels
+            )
             boostedKey = key
         } catch {
             boostedKey = nil
@@ -188,10 +198,11 @@ public actor ParakeetRecognizer {
     public func transcribe(_ samples: [Float], vocabulary: [String] = []) async throws -> ParakeetTranscript {
         guard let loaded = manager else { throw ParakeetRecognizerError.notLoaded }
         guard !samples.isEmpty else { throw ParakeetRecognizerError.noAudio }
+        let normalized = Self.normalizeQuietSpeech(samples)
         let started = ContinuousClock.now
         let manager = await applyBoosting(vocabulary, to: loaded)
         try await manager.reset()
-        try await manager.appendAudio(Self.buffer(from: samples))
+        try await manager.appendAudio(Self.buffer(from: normalized))
         try await manager.processBufferedAudio()
         let text = try await manager.finish().trimmingCharacters(in: .whitespacesAndNewlines)
         let timings = await manager.consumeTokenTimings()
@@ -201,6 +212,19 @@ public actor ParakeetRecognizer {
             confidence: timings.isEmpty ? 0 : timings.reduce(Float(0)) { $0 + $1.confidence } / Float(timings.count),
             audioSeconds: Double(samples.count) / Double(Self.sampleRate),
             processingSeconds: Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18)
+    }
+
+    /// Gently boosts quiet/whispered speech (peak in 0.012…0.25) toward 0.5 without amplifying
+    /// background noise below 0.012 or clipping louder speech.
+    public static func normalizeQuietSpeech(_ samples: [Float]) -> [Float] {
+        var peak: Float = 0
+        for sample in samples {
+            let mag = abs(sample)
+            if mag > peak { peak = mag }
+        }
+        guard peak >= 0.012, peak < 0.25 else { return samples }
+        let gain = min(5.0, 0.5 / peak)
+        return samples.map { max(-0.95, min(0.95, $0 * gain)) }
     }
 
     private static func buffer(from samples: [Float]) throws -> AVAudioPCMBuffer {

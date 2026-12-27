@@ -69,7 +69,7 @@ struct DictationView: View {
                             .buttonStyle(SecondaryButtonStyle())
                             .controlSize(.small)
                         Button("Open Settings") {
-                            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+                            model.openAccessibilitySettings()
                         }
                         .buttonStyle(SecondaryButtonStyle())
                         .controlSize(.small)
@@ -233,7 +233,7 @@ struct DictationView: View {
                 if !model.insertion.status.isEmpty {
                     Text(model.insertion.status)
                         .font(.hkCaption)
-                        .foregroundStyle(Theme.ink3)
+                        .foregroundStyle(model.insertion.requiresReviewAfterInsertion ? Theme.finishing : Theme.ink3)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .help(model.insertion.status)
@@ -309,22 +309,44 @@ struct DictationView: View {
         return Button {
             withAnimation(Theme.snappy) { model.screen = .insights }
         } label: {
-            HStack(alignment: .firstTextBaseline, spacing: Theme.s6) {
-                figure(ledger.totalWords, ledger.totalWords == 1 ? "word" : "words", order: 0)
-                if today > 0 { figure(today, "today", order: 1) }
-                figure(ledger.wordsPerMinute, "per minute", order: 2)
-                figure(streak, streak == 1 ? "day in a row" : "days in a row", order: 3)
-                if let saved {
-                    Text(saved.prefix(1).uppercased() + saved.dropFirst())
-                        .font(.hkCallout)
-                        .foregroundStyle(Theme.ink2)
-                        .lineLimit(1)
-                        .help("Words at \(VoiceProfile.typingWordsPerMinute) wpm typing, minus the time you spent speaking")
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.s6) {
+                    figure(ledger.totalWords, ledger.totalWords == 1 ? "word" : "words", order: 0)
+                    if today > 0 { figure(today, "today", order: 1) }
+                    figure(ledger.wordsPerMinute, "per minute", order: 2)
+                    figure(streak, streak == 1 ? "day in a row" : "days in a row", order: 3)
+                    if let saved {
+                        Text(saved.prefix(1).uppercased() + saved.dropFirst())
+                            .font(.hkCallout)
+                            .foregroundStyle(Theme.ink2)
+                            .lineLimit(1)
+                            .help("Words at \(VoiceProfile.typingWordsPerMinute) wpm typing, minus the time you spent speaking")
+                    }
+                    Spacer(minLength: Theme.s4)
+                    Text("Insights")
+                        .font(.hkCallout.weight(.medium))
+                        .foregroundStyle(hoveringFigures ? Theme.ink : Theme.ink3)
                 }
-                Spacer(minLength: Theme.s4)
-                Text("Insights")
-                    .font(.hkCallout.weight(.medium))
-                    .foregroundStyle(hoveringFigures ? Theme.ink : Theme.ink3)
+                VStack(alignment: .leading, spacing: Theme.s2) {
+                    HStack(alignment: .firstTextBaseline, spacing: Theme.s5) {
+                        figure(ledger.totalWords, ledger.totalWords == 1 ? "word" : "words", order: 0)
+                        if today > 0 { figure(today, "today", order: 1) }
+                        figure(ledger.wordsPerMinute, "per minute", order: 2)
+                        figure(streak, streak == 1 ? "day in a row" : "days in a row", order: 3)
+                    }
+                    HStack {
+                        if let saved {
+                            Text(saved.prefix(1).uppercased() + saved.dropFirst())
+                                .font(.hkCallout)
+                                .foregroundStyle(Theme.ink2)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: Theme.s4)
+                        Text("Insights")
+                            .font(.hkCallout.weight(.medium))
+                            .foregroundStyle(hoveringFigures ? Theme.ink : Theme.ink3)
+                    }
+                }
             }
             .padding(.vertical, Theme.s3)
             .overlay(alignment: .top) { RowDivider() }
@@ -471,13 +493,11 @@ struct DictationView: View {
                 (entry.rawText?.localizedCaseInsensitiveContains(query) ?? false)
         }
         let calendar = Calendar.current
-        var groups: [DayGroup] = []
-        for entry in matching {
-            let day = calendar.startOfDay(for: entry.createdAt)
-            if groups.last?.day == day { groups[groups.count - 1].entries.append(entry) }
-            else { groups.append(DayGroup(day: day, entries: [entry])) }
+        let byDay = Dictionary(grouping: matching) { calendar.startOfDay(for: $0.createdAt) }
+        return byDay.keys.sorted(by: >).map { day in
+            let entries = (byDay[day] ?? []).sorted { $0.createdAt > $1.createdAt }
+            return DayGroup(day: day, entries: entries)
         }
-        return groups
     }
 
     private func dayTitle(_ day: Date) -> String {
@@ -556,7 +576,7 @@ private struct VoiceBand: View {
         } label: {
             VStack(alignment: .leading, spacing: Theme.s2) {
                 Text(line)
-                    .font(.display(34))
+                    .font(.hkFigureL)
                     .tracking(-0.5)
                     .foregroundStyle(Theme.heroInk)
                     .contentTransition(.opacity)
@@ -636,7 +656,7 @@ private struct NextStepRow: View {
     var body: some View {
         if let step {
             HStack(alignment: .center, spacing: Theme.s4) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Theme.s0) {
                     Text(step.title)
                         .font(.hkHeadline)
                         .foregroundStyle(Theme.ink)
@@ -683,12 +703,14 @@ private struct HistoryRow: View {
     /// scrolls don't build and tear down their actions every few milliseconds.
     @State private var pillReady = false
     @State private var copied = false
+    @State private var copyToken = 0
     @State private var expanded = false
     @State private var showsDiff = false
+    @FocusState private var actionsFocused: Bool
 
     private var isReading: Bool { reader.speakingID == entry.id }
     private var isRetranscribing: Bool { model.retranscribingDictationID == entry.id }
-    private var showsActions: Bool { pillReady || isReading || copied }
+    private var showsActions: Bool { pillReady || isReading || copied || actionsFocused }
     /// Long dictations show three lines; a click opens the rest.
     private var isLong: Bool { entry.text.count > 220 || entry.text.filter(\.isNewline).count > 2 }
     /// The row opens with a firm spring; with Reduce Motion it just changes.
@@ -728,7 +750,6 @@ private struct HistoryRow: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { if isLong { toggleExpanded() } }
         .onHover { hovering in withAnimation(Theme.fade) { isHovering = hovering } }
         .contextMenu { menuItems }
         .sheet(isPresented: $showsDiff) {
@@ -737,6 +758,12 @@ private struct HistoryRow: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: expanded ? "Show less" : "Show full text") { if isLong { toggleExpanded() } }
+        .accessibilityAction(named: "Copy") {
+            model.copyDictation(entry)
+        }
+        .accessibilityAction(named: "Edit again") {
+            if !isLocked { model.restoreDictation(entry) }
+        }
     }
 
     @ViewBuilder
@@ -748,7 +775,11 @@ private struct HistoryRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
         // A collapsed long row takes the click to open; once open its text can be selected.
-        if isLong && !expanded { text } else { text.textSelection(.enabled) }
+        if isLong && !expanded {
+            text.onTapGesture { toggleExpanded() }
+        } else {
+            text.textSelection(.enabled)
+        }
     }
 
     private var metaLine: some View {
@@ -808,10 +839,15 @@ private struct HistoryRow: View {
         HStack(spacing: 0) {
             action(copied ? "Copied" : "Copy", copied ? .check : .copy, order: 0) {
                 model.copyDictation(entry)
+                copyToken += 1
+                let current = copyToken
                 withAnimation(Theme.snappy) { copied = true }
+                AccessibilityNotification.Announcement("Copied").post()
                 Task {
-                    try? await Task.sleep(for: .seconds(1.4))
-                    withAnimation(Theme.snappy) { copied = false }
+                    try? await Task.sleep(for: .seconds(Motion.confirmHold))
+                    if current == copyToken {
+                        withAnimation(Theme.snappy) { copied = false }
+                    }
                 }
             }
             .foregroundStyle(copied ? Theme.signal : Theme.ink2)
@@ -826,6 +862,7 @@ private struct HistoryRow: View {
                 .opacity(showsActions ? 1 : 0)
                 .animation(Theme.snappy.delay(showsActions ? 2 * 0.03 : 0), value: showsActions)
         }
+        .focused($actionsFocused)
         .padding(Theme.s0)
         .background(Theme.sheet, in: Capsule())
         .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: Theme.hairlineWidth))
@@ -864,6 +901,7 @@ private struct HistoryRow: View {
             Button("Copy original recognition", systemImage: "doc.on.clipboard") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(raw, forType: .string)
+                AccessibilityNotification.Announcement("Copied original recognition").post()
             }
         }
         Button("Transform this dictation", systemImage: "wand.and.stars") {
@@ -1097,11 +1135,11 @@ private struct HistoryDiffSheet: View {
             let space = index > 0 ? " " : ""
             switch segment.kind {
             case .unchanged:
-                combined = combined + Text(space + segment.text).foregroundColor(Theme.ink)
+                combined = combined + Text(space + segment.text).foregroundStyle(Theme.ink)
             case .deleted:
-                combined = combined + Text(space + segment.text).strikethrough(true, color: Theme.ink3).foregroundColor(Theme.ink3)
+                combined = combined + Text(space + segment.text).strikethrough(true, color: Theme.ink3).foregroundStyle(Theme.ink3)
             case .inserted:
-                combined = combined + Text(space + segment.text).foregroundColor(Theme.signal).bold()
+                combined = combined + Text(space + segment.text).foregroundStyle(Theme.signal).bold()
             }
         }
         return combined
@@ -1115,7 +1153,7 @@ private struct HistoryDiffSheet: View {
                         Glyph(.sparkle, size: Theme.iconL)
                             .foregroundStyle(Theme.signal)
                         Text("Cleanup changes")
-                            .font(.hkCardTitle)
+                            .font(.hkSheetTitle)
                     }
                     Text("Local rules and Apple Intelligence only ever remove hesitations and format text. Your spoken words are never reworded.")
                         .font(.hkCallout)
@@ -1144,15 +1182,15 @@ private struct HistoryDiffSheet: View {
 
                 HStack(spacing: Theme.s4) {
                     HStack(spacing: Theme.figureGap) {
-                        Text("removed").strikethrough(true, color: Theme.ink3).foregroundColor(Theme.ink3).font(.hkCaption)
+                        Text("removed").strikethrough(true, color: Theme.ink3).foregroundStyle(Theme.ink3).font(.hkCaption)
                         Text("hesitation / stutter").font(.hkCaption).foregroundStyle(Theme.ink2)
                     }
                     HStack(spacing: Theme.figureGap) {
-                        Text("adjusted").foregroundColor(Theme.signal).bold().font(.hkCaption)
+                        Text("adjusted").foregroundStyle(Theme.signal).bold().font(.hkCaption)
                         Text("replacement / snap").font(.hkCaption).foregroundStyle(Theme.ink2)
                     }
                     HStack(spacing: Theme.figureGap) {
-                        Text("kept").foregroundColor(Theme.ink).font(.hkCaption)
+                        Text("kept").foregroundStyle(Theme.ink).font(.hkCaption)
                         Text("spoken text").font(.hkCaption).foregroundStyle(Theme.ink2)
                     }
                 }
@@ -1177,8 +1215,9 @@ private struct HistoryDiffSheet: View {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(rawText, forType: .string)
                     copiedRaw = true
+                    AccessibilityNotification.Announcement("Copied raw transcript").post()
                     Task {
-                        try? await Task.sleep(for: .seconds(1.2))
+                        try? await Task.sleep(for: .seconds(Motion.confirmHold))
                         copiedRaw = false
                     }
                 }

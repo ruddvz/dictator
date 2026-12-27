@@ -107,7 +107,7 @@ struct UseView: View {
                 if model.useCaptureMode == .hold {
                     HoldToCaptureButton(
                         title: "Test a movement",
-                        shortcut: "Control",
+                        shortcut: model.captureShortcut.label,
                         isCapturing: capture.isCapturing,
                         isEnabled: model.isMotionInferenceEnabled && model.motion.status == .streaming,
                         onBegin: capture.begin,
@@ -146,13 +146,19 @@ struct UseView: View {
             }
             SettingsRow(title: "Maximum distance", detail: "Lower is stricter.") {
                 HStack(spacing: Theme.s2) {
-                    Slider(value: $model.maxDistance, in: 0.2...4).frame(width: Theme.menuWidthCompact).tint(Theme.signal)
+                    Slider(value: $model.maxDistance, in: 0.2...4)
+                        .frame(width: Theme.menuWidthCompact)
+                        .tint(Theme.signal)
+                        .accessibilityLabel("Maximum distance")
                     Text(String(format: "%.2f", model.maxDistance)).font(.hkCallout.monospacedDigit()).frame(width: Theme.valueWidth)
                 }
             }
             SettingsRow(title: "Minimum confidence", detail: "Higher rejects more.") {
                 HStack(spacing: Theme.s2) {
-                    Slider(value: $model.minConfidence, in: 0...0.5).frame(width: Theme.menuWidthCompact).tint(Theme.signal)
+                    Slider(value: $model.minConfidence, in: 0...0.5)
+                        .frame(width: Theme.menuWidthCompact)
+                        .tint(Theme.signal)
+                        .accessibilityLabel("Minimum confidence")
                     Text(String(format: "%.2f", model.minConfidence)).font(.hkCallout.monospacedDigit()).frame(width: Theme.valueWidth)
                 }
             }
@@ -183,8 +189,13 @@ struct UseView: View {
                        marker: capture.threshold.map { $0 / scaleMax },
                        tint: capture.isCapturing ? Theme.listening : Theme.finishing)
             LabeledContent("Trigger × floor") {
-                Slider(value: $capture.triggerRatio, in: 1.5...10).frame(width: Theme.menuWidthCompact).tint(Theme.signal)
-                Text(String(format: "%.1f×", capture.triggerRatio)).monospacedDigit()
+                HStack(spacing: Theme.s2) {
+                    Slider(value: $capture.triggerRatio, in: 1.5...10)
+                        .frame(width: Theme.menuWidthCompact)
+                        .tint(Theme.signal)
+                        .accessibilityLabel("Trigger ratio")
+                    Text(String(format: "%.1f×", capture.triggerRatio)).monospacedDigit()
+                }
             }
             .font(.hkCallout)
             if capture.noiseFloor == nil {
@@ -227,7 +238,7 @@ struct UseView: View {
     private var decodedText: Text {
         model.decoded.filter { !isRest($0) }.reduce(Text("")) { text, word in
             let piece = Text(word.text + " ")
-            return text + (word.prediction.accepted ? piece : piece.foregroundColor(Theme.ink3))
+            return text + (word.prediction.accepted ? piece : piece.foregroundStyle(Theme.ink3))
         }
     }
 
@@ -240,7 +251,7 @@ struct UseView: View {
                     let worst = prediction.ranked.last?.distance ?? 1
                     ForEach(prediction.ranked) { candidate in
                         HStack {
-                            Text(candidate.label).frame(width: Theme.s8, alignment: .leading)
+                            Text(candidate.label).lineLimit(1).frame(width: Theme.s8, alignment: .leading)
                             LevelMeter(value: 1 - candidate.distance / max(worst * 1.2, 1e-6),
                                        tint: candidate == prediction.best ? Theme.signal : Theme.ink3)
                             Text(String(format: "%.2f", candidate.distance))
