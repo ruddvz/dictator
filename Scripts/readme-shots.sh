@@ -7,8 +7,9 @@ set -euo pipefail
 cd "$(cd "$(dirname "$0")/.." && pwd)"
 shots="$(mktemp -d "${TMPDIR:-/tmp}/dictator-shots.XXXXXX")"
 xcodegen generate -q
-TEST_RUNNER_DICTATOR_SNAPSHOT_DIR="$shots" xcodebuild -quiet -project Dictator.xcodeproj -scheme Dictator \
-  -derivedDataPath .build CODE_SIGNING_ALLOWED=NO test -only-testing:DictatorTests/HubSnapshotTests
+# Optimised, as the silk takes minutes to draw in a plain debug build.
+TEST_RUNNER_DICTATOR_SNAPSHOT_DIR="$shots" TEST_RUNNER_DICTATOR_PICTURES=1 xcodebuild -quiet -project Dictator.xcodeproj -scheme Dictator \
+  -derivedDataPath .build CODE_SIGNING_ALLOWED=NO SWIFT_OPTIMIZATION_LEVEL=-O test -only-testing:DictatorTests/HubSnapshotTests
 
 # page title in the app, state, name in the README
 while IFS='|' read -r page state name; do

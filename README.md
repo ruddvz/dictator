@@ -48,7 +48,7 @@ If that sounds like the dictation app you wanted, a star helps other people find
 </tr>
 </table>
 
-<sub>These pictures are drawings of the 2.0 design, with sample text. Screenshots will replace them.</sub>
+<sub>Every picture above is drawn by the app itself, with sample text.</sub>
 
 ## How it compares
 

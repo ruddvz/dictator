@@ -81,6 +81,7 @@ struct ContentView: View {
 
     /// True in a window too short for every setup step and the Silent Lab row together.
     @State private var isShort = false
+    @Environment(\.isPicture) private var isPicture
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -103,7 +104,7 @@ struct ContentView: View {
             .scrollIndicators(.never)
 
             VStack(alignment: .leading, spacing: Theme.s1) {
-                if !collapsed {
+                if !collapsed && !isPicture {
                     SetupChecklist(nextStepOnly: isShort)
                         .padding(.bottom, Theme.s2)
                         .transition(.opacity)

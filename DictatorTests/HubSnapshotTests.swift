@@ -13,6 +13,8 @@ final class HubSnapshotTests: XCTestCase {
     }
 
     private static let small = CGSize(width: 980, height: 680)
+    /// Set by `Scripts/readme-shots.sh`: nothing about this Mac or its owner goes in the picture.
+    private static let isPicture = ProcessInfo.processInfo.environment["DICTATOR_PICTURES"] != nil
 
     /// Settings are read through the argument domain, which wins over what is saved and is never
     /// written, so drawing the pages can't touch the settings of whoever runs the tests.
@@ -38,8 +40,18 @@ final class HubSnapshotTests: XCTestCase {
             try draw(empty, screen, "empty", size: Theme.windowSize, in: directory)
         }
         let full = try makeModel(isEmpty: false)
+        // Sample text for Transforms to show before and after.
+        let rewrite = "Could we move the review to Thursday? I’ll send Meera the final hero before lunch."
         for screen in pages {
-            try draw(full, screen, "full", size: Theme.windowSize, in: directory)
+            if screen == .transforms {
+                full.editCurrentDictation("so um can we move the review to Thursday I will send the final hero to Meera before lunch",
+                                          offersCorrectionLearning: false)
+            }
+            defer { if screen == .transforms { full.editCurrentDictation("", offersCorrectionLearning: false) } }
+            // The year's ranking needs a taller window to show its whole key.
+            let height = Theme.windowSize.height + (screen == .insights && Self.isPicture ? 120 : 0)
+            try draw(full, screen, "full", size: CGSize(width: Theme.windowSize.width, height: height),
+                     rewrite: screen == .transforms && Self.isPicture ? rewrite : nil, in: directory)
             try draw(full, screen, "small", size: Self.small, in: directory)
         }
         for section in [SettingsView.Section.shortcuts, .appearance, .about] {
@@ -63,14 +75,20 @@ final class HubSnapshotTests: XCTestCase {
     }
 
     private func draw(_ model: AppModel, _ screen: AppModel.Screen, _ name: String,
-                      section: SettingsView.Section = .dictation, size: CGSize, in directory: String) throws {
+                      section: SettingsView.Section = .dictation, size: CGSize, rewrite: String? = nil,
+                      in directory: String) throws {
         model.screen = screen
         for appearance in [AppearancePreference.light, .dark] {
             var domain = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
             domain[AppearancePreference.storageKey] = appearance.rawValue
             domain["settingsSection"] = section.rawValue
             UserDefaults.standard.setVolatileDomain(domain, forName: UserDefaults.argumentDomain)
-            let hosting = NSHostingView(rootView: ContentView().environment(model).frame(width: size.width, height: size.height))
+            // Off screen, animations never finish, so pages are drawn as they end up.
+            let page = ContentView().environment(model)
+                .environment(\.isPicture, Self.isPicture)
+                .environment(\.pictureRewrite, rewrite)
+                .transaction { $0.animation = nil; $0.disablesAnimations = true }
+            let hosting = NSHostingView(rootView: page.frame(width: size.width, height: size.height))
             hosting.frame = CGRect(origin: .zero, size: size)
             // A real (off-screen) window, so scroll views and AppKit controls draw.
             let window = NSWindow(contentRect: hosting.frame, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -97,12 +115,12 @@ final class HubSnapshotTests: XCTestCase {
     }
 
     private static let dictations: [DictationHistoryEntry] = [
-        .init(createdAt: ago(days: 0, hours: 0.2), text: "Let’s move the review to Thursday and send the final hero to Meera before lunch.",
+        .init(createdAt: ago(days: 0, hours: 0.05), text: "Let’s move the review to Thursday and send the final hero to Meera before lunch.",
               rawText: "um let’s move the review to Wednesday no Thursday and send the final hero to Meera before lunch",
               duration: 7, appName: "Slack"),
-        .init(createdAt: ago(days: 0, hours: 1), text: "Thanks for the quick turnaround. The numbers look right to me, so let’s go ahead.",
+        .init(createdAt: ago(days: 0, hours: 0.1), text: "Thanks for the quick turnaround. The numbers look right to me, so let’s go ahead.",
               duration: 6, appName: "Mail"),
-        .init(createdAt: ago(days: 0, hours: 2), text: "Running ten minutes late, start without me.", duration: 3, appName: "Messages"),
+        .init(createdAt: ago(days: 0, hours: 0.15), text: "Running ten minutes late, start without me.", duration: 3, appName: "Messages"),
         .init(createdAt: ago(days: 1, hours: 1), text: "The voice ribbon stays as the mark. Copy moves to second person throughout, "
                 + "and the settings page loses two sections. I’d rather ship four pages that are right than seven that are nearly right, "
                 + "so files and meetings can wait a week. Can somebody check the empty states at the smallest window size before we call it done?",
@@ -114,7 +132,8 @@ final class HubSnapshotTests: XCTestCase {
         var ledger = UsageLedger()
         let kinds: [UsageCategory] = [.work, .work, .email, .personal, .work, .code, .other]
         for day in 0..<300 where day % 7 != 5 && day % 11 != 0 || day == 0 {
-            let words = 90 + (day * 137) % 640
+            // Today's figure matches the three dictations above.
+            let words = day == 0 ? 37 : 90 + (day * 137 + day * day * 31) % 640
             ledger.record(words: words, seconds: Double(words) / 148 * 60, wordsCleaned: words / 24,
                           category: kinds[day % kinds.count], at: ago(days: Double(day)))
         }

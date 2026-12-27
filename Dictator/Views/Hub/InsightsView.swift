@@ -114,7 +114,10 @@ struct InsightsView: View {
     private var bookComparison: String {
         let words = ledger.totalWords
         let books = Double(words) / Double(UsageLedger.wordsPerBook)
-        if books >= 1 { return "That's about \(books.formatted(.number.precision(.fractionLength(0...1)))) novels' worth." }
+        if books >= 1 {
+            let figure = books.formatted(.number.precision(.fractionLength(0...1)))
+            return figure == "1" ? "That's about a novel's worth." : "That's about \(figure) novels' worth."
+        }
         let pages = words / 300
         return pages >= 1 ? "That's about \(pages) page\(pages == 1 ? "" : "s") of a novel." : "Your first page is on its way."
     }

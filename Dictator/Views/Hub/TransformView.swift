@@ -15,6 +15,7 @@ struct TransformView: View {
     @State private var previewAction: LocalWritingTransform?
     @State private var previewLabel: String?
     @State private var draft = ""
+    @Environment(\.pictureRewrite) private var pictureRewrite
     @State private var sourceSnapshot = ""
     @State private var errorTitle = "Couldn’t create a preview"
     @State private var errorMessage: String?
@@ -102,7 +103,14 @@ struct TransformView: View {
             guard oldText != newText else { return }
             invalidatePreviewForTranscriptChange()
         }
-        .onAppear { syncAutomaticProfileStyle() }
+        .onAppear {
+            syncAutomaticProfileStyle()
+            if let pictureRewrite {
+                sourceSnapshot = currentText
+                previewAction = selectedAction
+                draft = pictureRewrite
+            }
+        }
         .onChange(of: model.dictationResultGeneration) { _, _ in syncAutomaticProfileStyle() }
     }
 

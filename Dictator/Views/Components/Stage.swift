@@ -99,6 +99,43 @@ struct PageWash: View {
 
 // MARK: - Silk
 
+extension EnvironmentValues {
+    /// Set only while the README pictures are drawn off screen: the silk is drawn at once, as the
+    /// layers don't show there, and the setup card is left out.
+    @Entry var isPicture = false
+    /// A finished rewrite for Transforms to show in its README picture.
+    @Entry var pictureRewrite: String?
+}
+
+/// The silk as one still picture, for drawing pages off screen.
+private struct SilkPicture: View {
+    var pattern: SilkPattern
+    @Environment(\.colorScheme) private var scheme
+
+    @MainActor private static var drawn: [(pattern: SilkPattern, size: CGSize, scheme: ColorScheme, image: NSImage)] = []
+
+    var body: some View {
+        GeometryReader { geo in
+            if let image = Self.image(pattern, size: geo.size, scheme: scheme) {
+                Image(nsImage: image).opacity(0.9)
+            }
+        }
+    }
+
+    @MainActor private static func image(_ pattern: SilkPattern, size: CGSize, scheme: ColorScheme) -> NSImage? {
+        if let hit = drawn.first(where: { $0.pattern == pattern && $0.size == size && $0.scheme == scheme }) {
+            return hit.image
+        }
+        guard size.width > 1, size.height > 1 else { return nil }
+        var image: NSImage?
+        NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+            image = pattern.still(size: size, scale: 2)
+        }
+        if let image { drawn.append((pattern, size, scheme, image)) }
+        return image
+    }
+}
+
 /// Draws a `SilkPattern`. Each band is rasterised once per size, off the main thread, into its own
 /// layer; Core Animation then lets the bands drift past one another, so the threads shimmer where
 /// they cross without the app drawing a single frame. The voice opens and lights the whole drawing.
@@ -113,12 +150,19 @@ struct SilkView: View {
     var drifts = true
 
     @State private var windowVisible = true
+    @Environment(\.isPicture) private var isPicture
 
     var body: some View {
-        SilkLayers(pattern: pattern, energy: energy, isWorking: isWorking, drifts: drifts, paused: !windowVisible)
-            .onWindowVisibilityChange { windowVisible = $0 }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        Group {
+            if isPicture {
+                SilkPicture(pattern: pattern)
+            } else {
+                SilkLayers(pattern: pattern, energy: energy, isWorking: isWorking, drifts: drifts, paused: !windowVisible)
+                    .onWindowVisibilityChange { windowVisible = $0 }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     /// How the mic level becomes silk: eased up, so a whisper already moves it.

@@ -7,6 +7,7 @@ import SwiftUI
 /// left; appearance, notices and the local profile on the right. Always light on dark; what it opens
 /// follows the app's appearance.
 struct HubToolbar: View {
+    @Environment(\.isPicture) private var isPicture
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -105,7 +106,7 @@ struct HubToolbar: View {
 
     @ViewBuilder
     private var badge: some View {
-        let count = notices.attentionCount
+        let count = isPicture ? 0 : notices.attentionCount
         if count > 0 {
             Text("\(count)")
                 // Badge geometry is the dot's own: it sits on the toolbar glyph's corner.
@@ -208,7 +209,11 @@ struct ProfileAvatar: View {
         return full.isEmpty ? NSUserName() : full
     }
 
+    @Environment(\.isPicture) private var isPicture
+
     private var initials: String {
+        // README pictures never carry the name of whoever drew them.
+        if isPicture { return "D" }
         let parts = Self.fullName.split(separator: " ").prefix(2)
         return parts.compactMap(\.first).map(String.init).joined().uppercased()
     }
