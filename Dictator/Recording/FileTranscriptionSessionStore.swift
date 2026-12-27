@@ -9,9 +9,11 @@ final class FileTranscriptionWorkspace {
     var activeLanguageIdentifier = ""
     var activeModelVariant: String?
     var engine: FileTranscriptionEngine = .parakeet
+    /// The person cleared the page, so don't bring the latest transcript straight back.
+    var isCleared = false
 
     func shouldRestoreLatest(isBusy: Bool) -> Bool {
-        !isBusy && selectedURL == nil && activeSessionID == nil && activeSourceName == nil
+        !isBusy && !isCleared && selectedURL == nil && activeSessionID == nil && activeSourceName == nil
     }
 }
 

@@ -30,7 +30,13 @@ struct DictatorApp: App {
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)
         .commands {
+            HubCommands(model: appDelegate.model)
             CommandGroup(after: .help) {
+                Button("Keyboard Shortcuts") {
+                    appDelegate.model.openMainWindow?()
+                    appDelegate.model.showsShortcuts = true
+                }
+                .keyboardShortcut("/")
                 Button("Dictator Setup Tour…") { appDelegate.model.openOnboarding() }
             }
         }
@@ -41,6 +47,37 @@ struct DictatorApp: App {
             MenuBarLabel(model: appDelegate.model)
         }
         .menuBarExtraStyle(.menu)
+    }
+}
+
+/// The menu bar's own commands: Settings on ⌘, from anywhere in the app, a file to transcribe on
+/// ⌘O, and the pages on ⌘1 to ⌘7. New Window is gone, as Dictator has one window.
+private struct HubCommands: Commands {
+    let model: AppModel
+
+    var body: some Commands {
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") { show(.settings) }
+                .keyboardShortcut(",")
+        }
+        CommandGroup(replacing: .newItem) {
+            Button("Transcribe a File…") {
+                show(.files)
+                model.wantsFileChooser = true
+            }
+            .keyboardShortcut("o")
+        }
+        CommandMenu("Go") {
+            ForEach(Array(ContentView.mainScreens.enumerated()), id: \.element) { index, screen in
+                Button(screen.sidebarTitle) { show(screen) }
+                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+            }
+        }
+    }
+
+    private func show(_ screen: AppModel.Screen) {
+        model.screen = screen
+        model.openMainWindow?()
     }
 }
 

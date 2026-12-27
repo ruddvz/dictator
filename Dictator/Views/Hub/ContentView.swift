@@ -11,14 +11,14 @@ struct ContentView: View {
     @AppStorage("sidebarCollapsed") private var collapsed = false
     /// The page shown before the current one, so a page switch can rise from the side it came from.
     @State private var previousScreen: AppModel.Screen = .dictation
-    @State private var showsShortcuts = false
     @Namespace private var selectionSpace
 
     static let labScreens: [AppModel.Screen] = [.setup, .train, .evaluate, .use]
-    private static let mainScreens: [AppModel.Screen] = [.dictation, .insights, .style, .transforms, .files, .meetings, .personalization]
+    static let mainScreens: [AppModel.Screen] = [.dictation, .insights, .style, .transforms, .files, .meetings, .personalization]
     private static let navigationOrder: [AppModel.Screen] = mainScreens + labScreens + [.settings]
 
     var body: some View {
+        @Bindable var model = model
         HStack(spacing: 0) {
             sidebar
                 .frame(width: collapsed ? Theme.sidebarCollapsedWidth : Theme.sidebarWidth)
@@ -32,7 +32,7 @@ struct ContentView: View {
         }
         .padding(.top, Theme.toolbarHeight)
         .overlay(alignment: .top) {
-            HubToolbar(collapsed: $collapsed, showsShortcuts: $showsShortcuts)
+            HubToolbar(collapsed: $collapsed, showsShortcuts: $model.showsShortcuts)
                 .frame(height: Theme.titlebarHeight)
         }
         .background(Theme.paper)
@@ -55,7 +55,7 @@ struct ContentView: View {
             NSAccessibility.post(element: NSApplication.shared, notification: .announcementRequested,
                                  userInfo: [.announcement: new.rawValue, .priority: NSNumber(value: 50)])
         }
-        .sheet(isPresented: $showsShortcuts) {
+        .sheet(isPresented: $model.showsShortcuts) {
             KeyboardShortcutsSheet()
                 .environment(model)
                 .preferredColorScheme(appearance.colorScheme)
@@ -103,7 +103,7 @@ struct ContentView: View {
                         .padding(.bottom, Theme.s2)
                         .transition(.opacity)
                 }
-                SidebarItem(title: "Shortcuts", icon: .keyboard, collapsed: collapsed) { showsShortcuts = true }
+                SidebarItem(title: "Shortcuts", icon: .keyboard, collapsed: collapsed) { model.showsShortcuts = true }
                 row(.settings)
             }
             .padding([.horizontal, .bottom], Theme.s3)

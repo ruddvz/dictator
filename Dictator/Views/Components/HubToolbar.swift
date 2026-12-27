@@ -135,8 +135,17 @@ private struct LiveActivityChip: View {
                     withAnimation(Theme.snappy) { model.screen = activity == .meeting ? .meetings : .dictation }
                 } label: {
                     HStack(spacing: Theme.s2) {
-                        LiveLevel(model.audio) { level in
-                            BreathRibbon(level: level, mode: activity == .finishing ? .working : .live, tint: Theme.signal)
+                        Group {
+                            // Meetings record through their own audio service.
+                            if activity == .meeting {
+                                MeetingLevel(meeting: model.meetingNotes) { level in
+                                    BreathRibbon(level: level, mode: .live, tint: Theme.signal)
+                                }
+                            } else {
+                                LiveLevel(model.audio) { level in
+                                    BreathRibbon(level: level, mode: activity == .finishing ? .working : .live, tint: Theme.signal)
+                                }
+                            }
                         }
                         .frame(width: Theme.s6, height: Theme.iconXS)
                         Text(activity == .meeting ? "Recording meeting"
@@ -248,8 +257,8 @@ struct Notice: Identifiable {
                                   title: needsAccess ? "Accessibility permission needed" : "Typing into apps is off",
                                   detail: needsAccess
                                     ? "Allow Dictator in System Settings → Privacy & Security → Accessibility to type into your apps."
-                                    : "macOS Accessibility is separate. Enable Dictator's typing switch to insert at your cursor.",
-                                  action: needsAccess ? "Open Settings" : "Enable typing") { model in
+                                    : "Your dictations stay in Dictator until you turn this on. Then they appear where your cursor is.",
+                                  action: needsAccess ? "Open Settings" : "Turn on typing") { model in
                 if needsAccess {
                     model.requestFunctionKeyAccessibilityAccess()
                     model.openAccessibilitySettings()
@@ -501,14 +510,16 @@ struct KeyboardShortcutsSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
-    private struct Row {
+    private struct Row: Identifiable {
         var icon: HushIcon
         var title: String
         var detail: String
         var keys: [String]
+        var id: String { title }
     }
 
-    private var rows: [Row] {
+    /// Keys that work in every app; the silent capture key belongs to the lab and is listed in Settings.
+    private var everywhere: [Row] {
         let fn = model.dictationShortcut.usesFunctionKey
         let holds = fn || model.dictationCaptureBehavior == .hold
         var rows = [Row(icon: .dictation, title: "Dictate",
@@ -528,12 +539,20 @@ struct KeyboardShortcutsSheet: View {
                 keys: [model.insertion.shortcut.label]),
             Row(icon: .undo, title: "Undo insertion", detail: "Replaces the original field contents",
                 keys: ["⌥⇧U"]),
-            Row(icon: .silent, title: "Silent capture", detail: "Silent Lab: capture one mouthed word",
-                keys: [model.captureShortcut.label]),
-            Row(icon: .sidebar, title: "Hide or show the sidebar", detail: "In this window", keys: ["⌃⌘S"]),
-            Row(icon: .settings, title: "Settings", detail: "Open Dictator's settings", keys: ["⌘,"]),
         ]
         return rows
+    }
+
+    /// Keys for this window only.
+    private var inDictator: [Row] {
+        [
+            Row(icon: .arrowRight, title: "Go to a page", detail: "In sidebar order, from Home to Vocabulary",
+                keys: ["⌘1", "to", "⌘\(ContentView.mainScreens.count)"]),
+            Row(icon: .files, title: "Transcribe a file", detail: "Choose a recording", keys: ["⌘O"]),
+            Row(icon: .sidebar, title: "Hide or show the sidebar", detail: "More room for the page", keys: ["⌃⌘S"]),
+            Row(icon: .settings, title: "Settings", detail: "Open Dictator’s settings", keys: ["⌘,"]),
+            Row(icon: .keyboard, title: "This list", detail: "Open keyboard shortcuts", keys: ["⌘/"]),
+        ]
     }
 
     var body: some View {
@@ -548,31 +567,15 @@ struct KeyboardShortcutsSheet: View {
                     .buttonStyle(IconButtonStyle())
                     .keyboardShortcut(.cancelAction)
             }
-            VStack(spacing: 0) {
-                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                    HStack(spacing: Theme.s3) {
-                        Glyph(row.icon, size: Theme.iconL)
-                            .foregroundStyle(Theme.ink2)
-                            .frame(width: Theme.iconColumn)
-                        VStack(alignment: .leading, spacing: Theme.s0) {
-                            Text(row.title).font(.hkRowTitle)
-                            Text(row.detail).font(.hkCaption).foregroundStyle(Theme.ink2)
-                        }
-                        Spacer()
-                        HStack(spacing: Theme.s1) {
-                            ForEach(Array(row.keys.enumerated()), id: \.offset) { _, key in
-                                if key == "esc" || key == "fn" { Keycap(glyph: key, size: 12) }
-                                else { KeycapShortcut(label: key, size: 12) }
-                            }
-                        }
-                    }
-                    .padding(.vertical, Theme.s3)
-                    .padding(.horizontal, Theme.rowPaddingH)
-                    .overlay(alignment: .top) { if index > 0 { RowDivider() } }
-                    .reveal(index, distance: Theme.figureGap)
+            // The hub can be as short as 680 pt, so the list scrolls and the buttons stay put.
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.s5) {
+                    group("In any app", everywhere)
+                    group("In Dictator", inDictator)
                 }
             }
-            .background(Theme.well, in: RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxHeight: Theme.shortcutsMaxHeight)
             HStack {
                 Spacer()
                 Button("Open shortcut settings") {
@@ -586,5 +589,37 @@ struct KeyboardShortcutsSheet: View {
         .padding(Theme.cardPaddingL)
         .frame(width: Theme.sheetWidth)
         .background(Theme.sheet)
+    }
+
+    private func group(_ title: String, _ rows: [Row]) -> some View {
+        VStack(alignment: .leading, spacing: Theme.s2) {
+            SectionLabel(title: title)
+            VStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                    HStack(spacing: Theme.s3) {
+                        Glyph(row.icon, size: Theme.iconL)
+                            .foregroundStyle(Theme.ink2)
+                            .frame(width: Theme.iconColumn)
+                        VStack(alignment: .leading, spacing: Theme.s0) {
+                            Text(row.title).font(.hkRowTitle)
+                            Text(row.detail).font(.hkCaption).foregroundStyle(Theme.ink2)
+                        }
+                        Spacer()
+                        HStack(spacing: Theme.s1) {
+                            ForEach(Array(row.keys.enumerated()), id: \.offset) { _, key in
+                                if key == "to" { Text(key).font(.hkCaption).foregroundStyle(Theme.ink2) }
+                                else if key == "esc" || key == "fn" { Keycap(glyph: key, size: 12) }
+                                else { KeycapShortcut(label: key, size: 12) }
+                            }
+                        }
+                    }
+                    .padding(.vertical, Theme.s2)
+                    .padding(.horizontal, Theme.rowPaddingH)
+                    .overlay(alignment: .top) { if index > 0 { RowDivider() } }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .background(Theme.well, in: RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
+        }
     }
 }

@@ -1,5 +1,13 @@
 # Dictator progress
 
+## Completed: UI and UX review with fixes (2026-12-27)
+
+- Review, scores and suggestions: `docs/UX_REVIEW_2026-12-27.md`. Silent Lab was left alone, and so was the text insertion code.
+- Fixed: light-mode text contrast, Files' missing Clear button and stale text after a delete, meeting durations, the meeting ribbon in the toolbar, the flickering clipping hint, cut-off Settings descriptions.
+- Added: Undo for deletes, an app picker for app profiles, menu bar commands (⌘, ⌘O, ⌘1 to ⌘7, ⌘/), live text that follows the newest words, month names on the Insights heatmap.
+- Checks: type checked on Linux against stand-in frameworks only. NOT done: an Xcode build, the unit tests (new: `ThemeContrastTests`, `HubPresentationTests`), and any look at the running app.
+- Next: run `./Scripts/test.sh`, package with `./Scripts/package-app.sh`, then go through "To check on a Mac" in the review. After that, live exact-once insertion is still the most important open item.
+
 ## Completed — design and motion pass (2026-11-25)
 
 - Audit and decisions: `docs/DESIGN_PASS_2026-11-25.md`. Tokens and rules: `docs/DESIGN_SYSTEM.md` › Motion.

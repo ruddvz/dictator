@@ -319,7 +319,8 @@ struct RowDivider: View {
     }
 }
 
-/// Label, optional one-line description, and a right-aligned control.
+/// Label, optional short description, and a right-aligned control. The description always shows
+/// in full: it can carry the one thing to do next, so it wraps rather than being cut off.
 struct SettingsRow<Control: View>: View {
     var title: String
     var detail: String? = nil
@@ -336,7 +337,6 @@ struct SettingsRow<Control: View>: View {
                     Text(detail)
                         .font(.hkCallout)
                         .foregroundStyle(detailTint)
-                        .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -1069,14 +1069,18 @@ struct SearchField: View {
     /// Text width; nil fills the available width.
     var width: CGFloat? = Theme.searchWidth
     var accessibilityLabel: String? = nil
+    /// Takes the keyboard as it appears, for a field that opens from a Search button.
+    var autofocus = false
     /// Shown as a trailing ×, and run on Esc.
     var onClose: (() -> Void)? = nil
+    @FocusState private var focused: Bool
 
     var body: some View {
         HStack(spacing: Theme.iconGap) {
             Glyph(.search).foregroundStyle(Theme.ink3)
             TextField(prompt, text: $text)
                 .textFieldStyle(.plain)
+                .focused($focused)
                 .frame(width: width)
                 .frame(maxWidth: width == nil ? .infinity : nil)
                 .accessibilityLabel(accessibilityLabel ?? prompt)
@@ -1092,5 +1096,86 @@ struct SearchField: View {
         .padding(.horizontal, Theme.s3)
         .frame(height: Theme.fieldHeight)
         .surface(.outlined, radius: Theme.controlRadius)
+        .task { if autofocus { focused = true } }
+    }
+}
+
+// MARK: - Undo
+
+/// "Dictation deleted · Undo": the quiet bar shown for a few seconds after something is deleted.
+/// Deleting stays one click everywhere, because this puts it back. Give it an `.id` per deletion
+/// so a second delete restarts the clock.
+struct UndoBar: View {
+    var message: String
+    /// What the button does, for its tooltip and VoiceOver.
+    var hint: String
+    var seconds: Double = DeletedDictation.undoSeconds
+    var onUndo: () -> Void
+    var onExpire: () -> Void
+
+    var body: some View {
+        HStack(spacing: Theme.s2) {
+            Glyph(.trash, size: Theme.iconS).foregroundStyle(Theme.ink3)
+            Text(message)
+                .font(.hkCaption)
+                .foregroundStyle(Theme.ink2)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: Theme.s3)
+            Button("Undo") { withAnimation(Theme.gentle) { onUndo() } }
+                .buttonStyle(.plain)
+                .font(.hkCaption.weight(.medium))
+                .foregroundStyle(Theme.signal)
+                .help(hint)
+                .accessibilityHint(hint)
+        }
+        .padding(.horizontal, Theme.s4)
+        .padding(.vertical, Theme.s2)
+        .background(Theme.sheet, in: RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous)
+            .strokeBorder(Theme.hairline, lineWidth: Theme.hairlineWidth))
+        .task {
+            AccessibilityNotification.Announcement(message).post()
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            withAnimation(Theme.gentle) { onExpire() }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(message)
+    }
+}
+
+// MARK: - Live words
+
+/// A scroll area that stays with the newest words as they arrive. Scroll up to read back and it
+/// stops following; return to the end and it follows again.
+struct FollowingScroll<Content: View>: View {
+    /// The growing text; each change is a reason to move to the end.
+    var text: String
+    @ViewBuilder var content: Content
+    @State private var viewport: CGFloat = 0
+    @State private var isAtEnd = true
+    /// How far from the end still counts as reading the end: about two lines.
+    private static var slack: CGFloat { 48 }
+    private static var space: String { "followingScroll" }
+    private static var end: String { "followingScrollEnd" }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    content
+                    Color.clear.frame(height: Theme.hairlineWidth).id(Self.end)
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).maxY } action: { bottom in
+                    let atEnd = bottom <= viewport + Self.slack
+                    if atEnd != isAtEnd { isAtEnd = atEnd }
+                }
+            }
+            .coordinateSpace(name: Self.space)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0 }
+            // `isAtEnd` still describes the layout from before these words arrived.
+            .onChange(of: text) { if isAtEnd { proxy.scrollTo(Self.end, anchor: .bottom) } }
+        }
     }
 }

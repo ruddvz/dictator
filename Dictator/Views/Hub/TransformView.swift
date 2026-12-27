@@ -330,27 +330,39 @@ struct TransformView: View {
                     .disabled(model.localTransformService.isTransforming)
                 case .custom(let style):
                     SelectableCard(title: style.name, detail: style.instructions, symbol: "textformat",
-                                   isSelected: selectedStyleID == style.id, detailLines: 3) {
+                                   isSelected: selectedStyleID == style.id, detailLines: 3, action: {
                         selectedStyleID = style.id
                         selectedStyleCameFromProfile = false
                         clearPreview()
+                    }) {
+                        // Room for the ⋯ button, which sits over the card because a button can't hold a menu.
+                        Color.clear.frame(height: Theme.s5)
                     }
                     .disabled(model.localTransformService.isTransforming)
-                    .contextMenu {
-                        Button("Edit transform", systemImage: "pencil") {
-                            styleEditorRequest = WritingStyleEditorRequest(preset: style)
-                        }
-                        Button("Delete transform", systemImage: "trash", role: .destructive) {
-                            stylePendingDeletion = style
-                        }
+                    .contextMenu { customActions(style) }
+                    .overlay(alignment: .bottomTrailing) {
+                        Menu { customActions(style) } label: { Glyph(.more) }
+                            .menuStyle(.button)
+                            .buttonStyle(IconButtonStyle())
+                            .menuIndicator(.hidden)
+                            .fixedSize()
+                            .padding(Theme.s1)
+                            .help("Edit or delete “\(style.name)”")
+                            .accessibilityLabel("Actions for \(style.name)")
                     }
                 }
             }
-            if !model.writingStylePresets.isEmpty {
-                Text("Right-click a custom transform to edit or delete it.")
-                    .font(.hkCaption)
-                    .foregroundStyle(Theme.ink2)
-            }
+        }
+    }
+
+    /// Edit and Delete for one of your own transforms: the card's ⋯ button and its right-click menu.
+    @ViewBuilder
+    private func customActions(_ style: WritingStylePreset) -> some View {
+        Button("Edit transform…", systemImage: "pencil") {
+            styleEditorRequest = WritingStyleEditorRequest(preset: style)
+        }
+        Button("Delete transform…", systemImage: "trash", role: .destructive) {
+            stylePendingDeletion = style
         }
     }
 

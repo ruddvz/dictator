@@ -10,24 +10,31 @@ struct DictationView: View {
     @State private var reader = HistoryReader()
 
     var body: some View {
-        ScrollView {
-            PageColumn(maxWidth: Theme.homeWidth) {
-                header
-                VoiceBand(holds: holds).reveal(1)
-                // Hallmark (app screens): the history is Home's signature object, so nothing
-                // above it competes: one quiet line of figures and, at most, one next step.
-                if model.usageLedger.totalWords > 0 {
-                    figuresLine.reveal(2)
+        ScrollViewReader { proxy in
+            ScrollView {
+                PageColumn(maxWidth: Theme.homeWidth) {
+                    header.id(Self.top)
+                    VoiceBand(holds: holds).reveal(1)
+                    // Hallmark (app screens): the history is Home's signature object, so nothing
+                    // above it competes: one quiet line of figures and, at most, one next step.
+                    if model.usageLedger.totalWords > 0 {
+                        figuresLine.reveal(2)
+                    }
+                    NextStepRow().reveal(3)
+                    if showsComposer {
+                        composer
+                            .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .top)),
+                                                    removal: .opacity))
+                    }
+                    historySection { entry in
+                        model.restoreDictation(entry)
+                        // The transcript opens near the top of the page, out of sight of a row further down.
+                        withAnimation(Theme.gentle) { proxy.scrollTo(Self.top, anchor: .top) }
+                    }
+                    .reveal(4)
                 }
-                NextStepRow().reveal(3)
-                if showsComposer {
-                    composer
-                        .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .top)),
-                                                removal: .opacity))
-                }
-                historySection.reveal(4)
+                .animation(Theme.gentle, value: showsComposer)
             }
-            .animation(Theme.gentle, value: showsComposer)
         }
         .task(id: model.dictationShortcutNeedsAttention) {
             guard model.dictationShortcutNeedsAttention else { return }
@@ -53,6 +60,8 @@ struct DictationView: View {
             }
         }
     }
+
+    private static let top = "homeTop"
 
     // MARK: Header
 
@@ -191,11 +200,9 @@ struct DictationView: View {
                     Spacer(minLength: Theme.s2)
                     Button("Add word") { model.learnCurrentCorrectionSuggestion() }
                         .buttonStyle(SecondaryButtonStyle())
-                    Button { model.dismissCorrectionLearningSuggestion() } label: {
-                        Image(systemName: "xmark")
-                    }
-                    .buttonStyle(IconButtonStyle())
-                    .accessibilityLabel("Dismiss vocabulary suggestion")
+                    Button("Dismiss vocabulary suggestion", icon: .close) { model.dismissCorrectionLearningSuggestion() }
+                        .buttonStyle(IconButtonStyle())
+                        .help("Don’t add this word")
                 }
                 .padding(.horizontal, Theme.s3)
                 .padding(.vertical, Theme.s2)
@@ -272,7 +279,7 @@ struct DictationView: View {
     @ViewBuilder
     private var transcriptEditor: some View {
         if isBusy {
-            ScrollView {
+            FollowingScroll(text: model.transcriber.text) {
                 Text(model.transcriber.text.isEmpty
                      ? (isFinishing ? "Finishing up…" : "Start talking…")
                      : model.transcriber.text)
@@ -361,9 +368,11 @@ struct DictationView: View {
 
     // MARK: History
 
-    private var historySection: some View {
-        VStack(alignment: .leading, spacing: Theme.s3) {
-            SectionTitle(groupedHistory.first.map { dayTitle($0.day) } ?? "History") {
+    private func historySection(onEdit: @escaping (DictationHistoryEntry) -> Void) -> some View {
+        // Grouping walks the whole history, so do it once per update, not once per day shown.
+        let groups = groupedHistory
+        return VStack(alignment: .leading, spacing: Theme.s3) {
+            SectionTitle(groups.first.map { Self.dayTitle($0.day) } ?? "History") {
                 if !model.dictationHistory.isEmpty {
                     if searching || !historySearch.isEmpty {
                         searchField.transition(.opacity.combined(with: .move(edge: .trailing)))
@@ -411,14 +420,14 @@ struct DictationView: View {
 
             if model.dictationHistory.isEmpty {
                 emptyHistory
-            } else if groupedHistory.isEmpty {
+            } else if groups.isEmpty {
                 EmptyState(icon: .search, title: "No matches",
                            message: "Nothing in your history matches “\(historySearch)”.")
             } else {
-                ForEach(groupedHistory, id: \.day) { group in
+                ForEach(groups, id: \.day) { group in
                     VStack(alignment: .leading, spacing: Theme.s2) {
-                        if group.day != groupedHistory.first?.day {
-                            SectionTitle(dayTitle(group.day))
+                        if group.day != groups.first?.day {
+                            SectionTitle(Self.dayTitle(group.day))
                                 .padding(.top, Theme.sectionGap)
                         }
                         // A ruled list, not a boxed card: rows sit on the page between hairlines.
@@ -430,7 +439,7 @@ struct DictationView: View {
                                 if index > 0 {
                                     RowDivider().padding(.horizontal, Theme.rowPaddingH)
                                 }
-                                HistoryRow(entry: entry, isLocked: isBusy, reader: reader)
+                                HistoryRow(entry: entry, isLocked: isBusy, reader: reader, onEdit: { onEdit(entry) })
                                     .transition(.opacity.combined(with: .move(edge: .top)))
                             }
                         }
@@ -448,12 +457,20 @@ struct DictationView: View {
                    title: model.savesDictationHistory ? "Nothing dictated yet" : "History is off",
                    message: model.savesDictationHistory
                        ? "Each dictation is kept here on this Mac, grouped by day, ready to copy or edit again."
-                       : "Turn it on in Settings › Data & privacy to keep recent dictations on this Mac.")
+                       : "Turn it on to keep recent dictations on this Mac, ready to copy or edit again.") {
+            if !model.savesDictationHistory {
+                Button("Open data settings") {
+                    UserDefaults.standard.set(SettingsView.Section.data.rawValue, forKey: "settingsSection")
+                    withAnimation(Theme.snappy) { model.screen = .settings }
+                }
+                .buttonStyle(SecondaryButtonStyle())
+            }
+        }
     }
 
     private var searchField: some View {
         SearchField(prompt: "Search history", text: $historySearch,
-                    accessibilityLabel: "Search saved dictations") {
+                    accessibilityLabel: "Search saved dictations", autofocus: true) {
             historySearch = ""
             searching = false
         }
@@ -480,11 +497,14 @@ struct DictationView: View {
         return groups
     }
 
-    private func dayTitle(_ day: Date) -> String {
-        let calendar = Calendar.current
-        if calendar.isDateInToday(day) { return "Today" }
-        if calendar.isDateInYesterday(day) { return "Yesterday" }
-        return day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
+    /// "Today", "Yesterday", "Tuesday, Nov 25", and with the year once it isn't this one.
+    static func dayTitle(_ day: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        if calendar.isDate(day, inSameDayAs: now) { return "Today" }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+           calendar.isDate(day, inSameDayAs: yesterday) { return "Yesterday" }
+        let format = Date.FormatStyle.dateTime.weekday(.wide).month(.abbreviated).day()
+        return calendar.isDate(day, equalTo: now, toGranularity: .year)
+            ? day.formatted(format) : day.formatted(format.year())
     }
 
     private var transcriptBinding: Binding<String> {
@@ -556,7 +576,7 @@ private struct VoiceBand: View {
         } label: {
             VStack(alignment: .leading, spacing: Theme.s2) {
                 Text(line)
-                    .font(.display(34))
+                    .font(.hkFigureL)
                     .tracking(-0.5)
                     .foregroundStyle(Theme.heroInk)
                     .contentTransition(.opacity)
@@ -590,6 +610,7 @@ private struct VoiceBand: View {
         .onWindowVisibilityChange { windowVisible = $0 }
         .help(model.audio.isRunning ? "Stop dictation" : "Start dictation")
         .accessibilityLabel(line + " " + detail)
+        .accessibilityHint(model.audio.isRunning ? "Stops dictation" : "Starts dictation")
     }
 }
 
@@ -613,8 +634,8 @@ private struct NextStepRow: View {
         let candidates: [Step] = [
             model.insertion.isEnabled ? nil : Step(
                 id: "insertion", title: "Type straight into any app",
-                detail: "macOS Accessibility is separate. Enable Dictator's typing switch to insert at your cursor.",
-                action: "Open typing settings") { model in
+                detail: "Your words appear where your cursor is, with no copy and paste.",
+                action: "Turn on typing") { model in
                     UserDefaults.standard.set(SettingsView.Section.insertion.rawValue, forKey: "settingsSection")
                     model.screen = .settings
                 },
@@ -626,9 +647,6 @@ private struct NextStepRow: View {
                 id: "vocabulary", title: "Teach Dictator your words",
                 detail: "Add names and jargon once. Recognition and spelling follow everywhere.",
                 action: "Add words") { $0.screen = .personalization },
-            Step(id: "silent", title: "Go quiet with AirPods",
-                 detail: "Train a few words or head gestures in the Silent Lab.",
-                 action: "Open Silent Lab") { $0.screen = .setup },
         ].compactMap { $0 }
         return candidates.first { !dismissed.contains($0.id) }
     }
@@ -677,6 +695,8 @@ private struct HistoryRow: View {
     var entry: DictationHistoryEntry
     var isLocked: Bool
     var reader: HistoryReader
+    /// Opens the entry in the transcript editor and brings that into view.
+    var onEdit: () -> Void
 
     @State private var isHovering = false
     /// Set a beat after the pointer settles on the row, so rows sliding under it while the page
@@ -815,7 +835,7 @@ private struct HistoryRow: View {
                 }
             }
             .foregroundStyle(copied ? Theme.signal : Theme.ink2)
-            action("Edit again", .edit, order: 1) { model.restoreDictation(entry) }
+            action("Edit again", .edit, order: 1, perform: onEdit)
                 .disabled(isLocked)
             Menu { menuItems } label: { Glyph(.more) }
                 .menuStyle(.button)
@@ -853,6 +873,8 @@ private struct HistoryRow: View {
                     systemImage: "waveform", state: model.retranscribeState(for: entry)) {
             Task { await model.retranscribeDictation(entry) }
         }
+        Button("Edit again", systemImage: "pencil", action: onEdit)
+            .disabled(isLocked)
         Divider()
         Button(isReading ? "Stop reading" : "Read aloud", systemImage: isReading ? "stop.fill" : "speaker.wave.2") {
             reader.toggle(entry)
@@ -871,7 +893,8 @@ private struct HistoryRow: View {
             model.screen = .transforms
         }
         .disabled(isLocked)
-        Button("Add a word to Vocabulary", systemImage: "character.book.closed") {
+        Button("Add a word to Vocabulary…", systemImage: "character.book.closed") {
+            model.wantsNewVocabularyWord = true
             withAnimation(Theme.snappy) { model.screen = .personalization }
         }
         Divider()
@@ -910,30 +933,10 @@ private struct DeletedDictationBar: View {
     var deleted: DeletedDictation
 
     var body: some View {
-        HStack(spacing: Theme.s2) {
-            Glyph(.trash, size: Theme.iconS).foregroundStyle(Theme.ink3)
-            Text("Dictation deleted")
-                .font(.hkCaption)
-                .foregroundStyle(Theme.ink2)
-            Spacer()
-            Button("Undo") { withAnimation(Theme.gentle) { model.undoDeleteDictation() } }
-                .buttonStyle(.plain)
-                .font(.hkCaption.weight(.medium))
-                .foregroundStyle(Theme.signal)
-                .help("Put this dictation back")
-        }
-        .padding(.horizontal, Theme.s4)
-        .padding(.vertical, Theme.s2)
-        .background(Theme.sheet, in: RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous)
-            .strokeBorder(Theme.hairline, lineWidth: Theme.hairlineWidth))
-        .task(id: deleted.entry.id) {
-            try? await Task.sleep(for: .seconds(DeletedDictation.undoSeconds))
-            guard !Task.isCancelled else { return }
-            withAnimation(Theme.gentle) { model.expireDeletedDictation(deleted.entry.id) }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Dictation deleted")
+        UndoBar(message: "Dictation deleted", hint: "Put this dictation back",
+                onUndo: { model.undoDeleteDictation() },
+                onExpire: { model.expireDeletedDictation(deleted.entry.id) })
+            .id(deleted.entry.id)
     }
 }
 

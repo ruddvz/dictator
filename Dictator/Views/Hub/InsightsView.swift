@@ -330,12 +330,14 @@ private struct Metric: View {
 
 /// The page's signature: a year of days, one sage cell per day, deeper the more you dictated.
 /// Empty days are sunk to the window's paper tone with a hairline edge, so they read in light and dark.
-private struct InsightsHeatmap: View {
+struct InsightsHeatmap: View {
     // Chart geometry: a year must fit the home column, so the cell is its own measure.
     static let cell: CGFloat = 15
     static let gap: CGFloat = Theme.s1
     static let radius: CGFloat = 3
-    static let height = cell * 7 + gap * 6
+    /// The month names above the weeks.
+    static let labelHeight: CGFloat = 14
+    static let height = labelHeight + gap + cell * 7 + gap * 6
 
     static func weeks(fitting width: CGFloat) -> Int {
         max(8, min(53, Int((width + gap) / (cell + gap))))
@@ -357,16 +359,45 @@ private struct InsightsHeatmap: View {
         return max(1, min(levels.count - 1, Int((Double(count) / Double(maxCount) * steps).rounded(.up))))
     }
 
+    /// Month names keyed by the week column each month first appears in. A name needs about three
+    /// columns, so one that would run into the next month's is left out.
+    static func monthLabels(weeks: Int, lastColumnStart: Date, calendar: Calendar) -> [Int: String] {
+        var starts: [(column: Int, day: Date)] = []
+        for column in 0..<weeks {
+            guard let day = calendar.date(byAdding: .day, value: (column - weeks + 1) * 7, to: lastColumnStart) else { continue }
+            if let last = starts.last, calendar.isDate(last.day, equalTo: day, toGranularity: .month) { continue }
+            starts.append((column, day))
+        }
+        var labels: [Int: String] = [:]
+        for (index, start) in starts.enumerated() {
+            let end = index + 1 < starts.count ? starts[index + 1].column : weeks
+            guard end - start.column >= 3 || (index == starts.count - 1 && end - start.column >= 2) else { continue }
+            var style = Date.FormatStyle.dateTime.month(.abbreviated)
+            style.calendar = calendar
+            style.timeZone = calendar.timeZone
+            labels[start.column] = start.day.formatted(style)
+        }
+        return labels
+    }
+
     var body: some View {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: now)
         let weekdayOffset = (calendar.component(.weekday, from: today) - calendar.firstWeekday + 7) % 7
         let lastColumnStart = calendar.date(byAdding: .day, value: -weekdayOffset, to: today) ?? today
         let maxCount = max(1, counts.values.max() ?? 1)
+        let months = Self.monthLabels(weeks: weeks, lastColumnStart: lastColumnStart, calendar: calendar)
+        let firstDay = calendar.date(byAdding: .day, value: (1 - weeks) * 7, to: lastColumnStart) ?? today
+        let activeDays = counts.filter { $0.value > 0 && $0.key >= firstDay && $0.key <= today }.count
 
         HStack(alignment: .top, spacing: Self.gap) {
             ForEach(0..<weeks, id: \.self) { column in
                 VStack(spacing: Self.gap) {
+                    Text(months[column] ?? "")
+                        .font(.hkMeta)
+                        .foregroundStyle(Theme.ink3)
+                        .fixedSize()
+                        .frame(width: Self.cell, height: Self.labelHeight, alignment: .leading)
                     ForEach(0..<7, id: \.self) { row in
                         let start = calendar.date(byAdding: .day, value: (column - weeks + 1) * 7, to: lastColumnStart) ?? today
                         let day = calendar.date(byAdding: .day, value: row, to: start) ?? today
@@ -382,16 +413,15 @@ private struct InsightsHeatmap: View {
                         }
                         .frame(width: Self.cell, height: Self.cell)
                         .help(day > today ? "" : "\(day.formatted(date: .abbreviated, time: .omitted)): \(count) dictation\(count == 1 ? "" : "s")")
-                        .accessibilityElement()
-                        .accessibilityHidden(day > today)
-                        .accessibilityLabel("\(day.formatted(date: .long, time: .omitted)): \(count) dictation\(count == 1 ? "" : "s")")
                     }
                 }
                 .reveal(column / 4, distance: Theme.s1) // the weeks fill in left to right
             }
         }
-        .accessibilityElement(children: .contain)
+        // One sentence instead of a stop for every day of the year.
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Dictation activity for the last \(weeks) weeks")
+        .accessibilityValue("Dictated on \(activeDays) day\(activeDays == 1 ? "" : "s")")
     }
 }
 

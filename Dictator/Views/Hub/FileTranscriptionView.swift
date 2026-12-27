@@ -9,6 +9,8 @@ struct FileTranscriptionView: View {
     @State private var pendingSaveTask: Task<Void, Never>?
     @State private var confirmClearHistory = false
     @State private var isDropTargeted = false
+    /// A transcript just deleted, and whether it was the one open, for Undo.
+    @State private var deleted: (session: FileTranscriptionSession, wasOpen: Bool)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var workspace: FileTranscriptionWorkspace { model.fileTranscriptionWorkspace }
@@ -59,17 +61,23 @@ struct FileTranscriptionView: View {
 
                 SettingsGroup(title: "Engine") {
                     SettingsRow(title: "Speech engine",
-                                detail: !currentText.isEmpty && !isBusy ? "Clear the transcript to change engine."
-                                    : workspace.engine == .parakeet
-                                        ? (model.parakeet.isDownloaded
-                                           ? "Parakeet, the same engine as dictation. English only, text without subtitle timing."
-                                           : "Parakeet isn’t on this Mac yet. Download it in Settings → Dictation.")
-                                    : workspace.engine == .apple ? "Apple Speech. Nothing to download."
-                                    : "WhisperKit. Downloads a model once, then runs offline.") {
-                        MenuPicker(selection: Binding(get: { workspace.engine },
-                                                     set: { workspace.engine = $0 }),
-                                   options: FileTranscriptionEngine.allCases.map { ($0, $0.rawValue) })
-                            .disabled(isBusy || !currentText.isEmpty)
+                                detail: !currentText.isEmpty && !isBusy
+                                    ? "Clear the open transcript to use another engine. It stays in Recent."
+                                    : engineDetail) {
+                        HStack(spacing: Theme.s2) {
+                            if !currentText.isEmpty, !isBusy {
+                                Button("Clear") { clearTranscript() }
+                                    .buttonStyle(SecondaryButtonStyle())
+                                    .help("Put the open transcript away. It stays in Recent.")
+                            } else if workspace.engine == .parakeet, !model.parakeet.isDownloaded {
+                                parakeetSetup
+                            }
+                            MenuPicker(selection: Binding(get: { workspace.engine },
+                                                         set: { workspace.engine = $0 }),
+                                       options: FileTranscriptionEngine.allCases.map { ($0, $0.rawValue) })
+                                .disabled(isBusy || !currentText.isEmpty)
+                        }
+                        .fixedSize()
                     }
                     SettingsRow(title: "Language", detail: nil) {
                         if workspace.engine == .parakeet {
@@ -139,6 +147,11 @@ struct FileTranscriptionView: View {
             }
         }
         .onChange(of: currentText) { _, _ in scheduleSessionSave() }
+        .task(id: model.wantsFileChooser) {
+            guard model.wantsFileChooser else { return }
+            model.wantsFileChooser = false
+            if !isBusy { chooseFile() }
+        }
         .onDisappear {
             pendingSaveTask?.cancel()
             persistActiveSession()
@@ -157,6 +170,35 @@ struct FileTranscriptionView: View {
             } else {
                 Text("This removes Dictator’s saved transcript text and subtitle cues from this Mac. Original audio files are not stored here. Any transcription already running can still be exported, but will not be added back to history.")
             }
+        }
+    }
+
+    private var engineDetail: String {
+        switch workspace.engine {
+        case .parakeet:
+            model.parakeet.isDownloaded
+                ? "The same engine as dictation. English only, text without subtitle timing."
+                : model.parakeet.phase == .notDownloaded
+                    ? "Accurate, English only. \(model.parakeet.statusDescription)"
+                    : model.parakeet.statusDescription
+        case .apple: "Built into macOS. Nothing to download."
+        case .whisperKit: "Downloads a model once, then runs offline."
+        }
+    }
+
+    /// Parakeet's download, offered here so the page doesn't send you to Settings for it.
+    @ViewBuilder
+    private var parakeetSetup: some View {
+        if model.parakeet.phase == .downloading {
+            ProgressView(value: model.parakeet.downloadFraction)
+                .tint(Theme.signal)
+                .frame(width: Theme.meterWidth)
+                .accessibilityLabel("Downloading the Parakeet model")
+            Button("Cancel") { model.parakeet.cancelDownload() }
+                .buttonStyle(SecondaryButtonStyle())
+        } else if model.parakeet.phase != .warmingUp {
+            Button("Download") { model.parakeet.download() }
+                .buttonStyle(PrimaryButtonStyle())
         }
     }
 
@@ -270,12 +312,19 @@ struct FileTranscriptionView: View {
                     .accessibilityHint("Edit the transcript. Subtitle exports keep the original wording and timing; Save text includes your edits.")
                 RowDivider()
                 HStack(spacing: Theme.s2) {
-                    Text(exportMessage ?? "Subtitle exports keep original wording and timing. Save text includes edits.")
+                    Text(exportMessage ?? (currentCues.isEmpty
+                         ? "Edits save as you type."
+                         : "Subtitle files keep the original wording and timing. Copy and Save text include your edits."))
                         .font(.hkCaption)
                         .foregroundStyle(Theme.ink3)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
+                    CopyButton {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(currentText, forType: .string)
+                    }
+                    .disabled(isBusy)
                     Button("SRT") { save(content: SubtitleFormatter.srt(currentCues), fileExtension: "srt", type: UTType(filenameExtension: "srt") ?? .plainText) }
                         .buttonStyle(SecondaryButtonStyle())
                         .disabled(currentCues.isEmpty)
@@ -315,8 +364,15 @@ struct FileTranscriptionView: View {
                 }
         } content: {
             if let message = model.fileTranscriptionHistoryMessage {
-                Label(message, icon: .warning)
-                    .font(.hkCaption).foregroundStyle(Theme.finishing)
+                let failed = model.fileTranscriptionHistoryArchiveUnreadable || message.hasPrefix("Couldn’t")
+                Label(message, icon: failed ? .warning : .info)
+                    .font(.hkCaption).foregroundStyle(failed ? Theme.danger : Theme.ink2)
+            }
+            if let deleted {
+                UndoBar(message: "“\(deleted.session.sourceName)” deleted", hint: "Put this transcript back",
+                        onUndo: { undoDelete() }, onExpire: { self.deleted = nil })
+                    .id(deleted.session.id)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
             if filteredSessions.isEmpty {
                 EmptyState(icon: historySearch.isEmpty ? .clock : .search,
@@ -348,6 +404,16 @@ struct FileTranscriptionView: View {
                                 .buttonStyle(IconButtonStyle())
                                 .help("Delete")
                         }
+                        .contextMenu {
+                            Button("Open", systemImage: "doc.text") { restore(session) }
+                            Button("Copy text", systemImage: "doc.on.doc") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(session.text, forType: .string)
+                            }
+                            Divider()
+                            Button("Delete", systemImage: "trash", role: .destructive) { delete(session) }
+                        }
+                        .accessibilityAction(named: "Delete") { delete(session) }
                     }
                 }
             }
@@ -409,6 +475,7 @@ struct FileTranscriptionView: View {
     private func restore(_ session: FileTranscriptionSession) {
         guard !isBusy, workspace.activeSessionID != session.id else { return }
         guard persistActiveSession(switchingTo: session.id) else { return }
+        workspace.isCleared = false
         workspace.engine = session.engine
         workspace.selectedURL = nil
         workspace.activeSessionID = session.id
@@ -426,9 +493,44 @@ struct FileTranscriptionView: View {
     }
 
     private func delete(_ session: FileTranscriptionSession) {
-        if model.deleteFileTranscriptionSession(session), workspace.activeSessionID == session.id {
-            workspace.activeSessionID = nil
+        let isOpen = workspace.activeSessionID == session.id
+        // Edits still waiting for autosave go with the deletion, so Undo brings them back too.
+        if isOpen, !isBusy { persistActiveSession() }
+        let current = historySessions.first { $0.id == session.id } ?? session
+        withAnimation(Theme.gentle) {
+            guard model.deleteFileTranscriptionSession(current) else { return }
+            deleted = (current, isOpen && !isBusy)
+            if isOpen {
+                workspace.activeSessionID = nil
+                if !isBusy { resetTranscript() }
+            }
         }
+    }
+
+    private func undoDelete() {
+        guard let deleted, model.saveFileTranscriptionSession(deleted.session) else { return }
+        self.deleted = nil
+        if deleted.wasOpen, currentText.isEmpty { restore(deleted.session) }
+    }
+
+    /// Puts the open transcript away, keeping any chosen file, so another engine can have a go at
+    /// it. Nothing is lost: the transcript is saved to Recent first.
+    private func clearTranscript() {
+        guard !isBusy, persistActiveSession() else { return }
+        withAnimation(Theme.gentle) { resetTranscript() }
+    }
+
+    private func resetTranscript() {
+        pendingSaveTask?.cancel()
+        workspace.isCleared = true
+        workspace.activeSessionID = nil
+        workspace.activeSourceName = nil
+        workspace.activeLanguageIdentifier = ""
+        workspace.activeModelVariant = nil
+        exportMessage = nil
+        transcription.clear()
+        whisper.clear()
+        parakeet.clear()
     }
 
     private func clearHistory() {
@@ -454,16 +556,9 @@ struct FileTranscriptionView: View {
         FileTranscriptionSourceSwitchGate.run(
             saveCurrentSession: { persistActiveSession() },
             switchSource: {
-                pendingSaveTask?.cancel()
+                resetTranscript()
+                workspace.isCleared = false
                 workspace.selectedURL = url
-                workspace.activeSessionID = nil
-                workspace.activeSourceName = nil
-                workspace.activeLanguageIdentifier = ""
-                workspace.activeModelVariant = nil
-                exportMessage = nil
-                transcription.clear()
-                whisper.clear()
-                parakeet.clear()
             })
     }
 

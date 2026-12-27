@@ -101,6 +101,7 @@ enum Theme {
     static let readingWidth: CGFloat = 560   // subtitles and paragraphs
     static let noteWidth: CGFloat = 384      // centred empty-state messages
     static let sheetWidth: CGFloat = 520     // modal editor sheets
+    static let shortcutsMaxHeight: CGFloat = 480 // shortcuts list, so its sheet fits the shortest hub
     static let sheetWidthWide: CGFloat = 620 // grid sheets (languages)
     static let popoverWidth: CGFloat = 320   // toolbar popovers
     static let searchWidth: CGFloat = 180    // inline search field's text
@@ -119,17 +120,19 @@ enum Theme {
     static let hover = dynamic(light: 0xE7ECE8, dark: 0x1E2522)
     static let hairline = dynamic(light: 0xDCE1DD, dark: 0x2C3430)
     static let ink = dynamic(light: 0x1E2321, dark: 0xE9EEEB)
-    static let ink2 = dynamic(light: 0x626B66, dark: 0x9BA6A0)
-    static let ink3 = dynamic(light: 0x737C77, dark: 0x7E8983)  // quieter than ink2, still ≥ 4.5:1
+    // Every colour used for words reads at 4.5:1 or better on paper, sheet and well, in light and
+    // dark. ThemeContrastTests holds that line, so check it there before lightening one.
+    static let ink2 = dynamic(light: 0x525B56, dark: 0xA9B4AE)
+    static let ink3 = dynamic(light: 0x656E69, dark: 0x8B9690)        // quieter than ink2
     static let inverseInk = dynamic(light: 0xFAFBFA, dark: 0x121614)
-    static let signal = dynamic(light: 0x4A7763, dark: 0x7FB39C)      // the one accent
+    static let signal = dynamic(light: 0x456F5C, dark: 0x7FB39C)      // the one accent
     static let signalSoft = dynamic(light: 0xE3ECE7, dark: 0x22322B)  // tinted fills behind signal
     static let keycap = dynamic(light: 0xDDE7E1, dark: 0x2A3A33)
     static let keycapEdge = dynamic(light: 0x9DB5A8, dark: 0x4C6A5C)
     static let listening = signal
-    static let finishing = dynamic(light: 0x6F8796, dark: 0x9AB2C0)   // slate: working, not alarming
-    static let success = dynamic(light: 0x3F7A5C, dark: 0x8CC4A5)
-    static let danger = dynamic(light: 0xB5534A, dark: 0xE0877E)
+    static let finishing = dynamic(light: 0x546C7B, dark: 0x9AB2C0)   // slate: working, not alarming
+    static let success = dynamic(light: 0x3B7456, dark: 0x8CC4A5)
+    static let danger = dynamic(light: 0xA64840, dark: 0xE0877E)
 
     // Derived surfaces and edges (named so views never mix their own opacities)
     static let rowHover = well.opacity(0.7)            // list row under the pointer
@@ -400,17 +403,20 @@ struct DestructiveButtonStyle: ButtonStyle {
 /// Square icon-only control that shows a soft fill on hover.
 struct IconButtonStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
     @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {
+        let lit = hovering && isEnabled
         configuration.label
             .labelStyle(.iconOnly)
             .font(.hkControl)
-            .foregroundStyle(hovering ? Theme.ink : Theme.ink2)
+            .foregroundStyle(lit ? Theme.ink : Theme.ink2)
+            .opacity(isEnabled ? 1 : Theme.disabledOpacity)
             .hushIconSize(Theme.iconM)
-            .hushIconHover(hovering)
+            .hushIconHover(lit)
             .frame(width: Theme.fieldHeight, height: Theme.fieldHeight)
-            .background(hovering ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: Theme.r3, style: .continuous))
+            .background(lit ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: Theme.r3, style: .continuous))
             .contentShape(Rectangle())
             .scaleEffect(Theme.pressed(configuration.isPressed, scale: 0.9, reduceMotion: reduceMotion))
             .onHover { hovering = $0 }

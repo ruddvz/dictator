@@ -348,6 +348,8 @@ struct FloatingPillView: View {
     @State private var showsElapsed = false
     /// Detects silent or muted mic input after listening starts.
     @State private var isQuietMic = false
+    /// The input is hitting its ceiling; stays up a moment so the hint can be read.
+    @State private var isClipping = false
     /// The pointer is over a notice or the copy card: its countdown waits, as in Wispr Flow.
     @State private var isHoveringCard = false
     /// How long a card that loses nothing by closing stays up on its own.
@@ -469,6 +471,7 @@ struct FloatingPillView: View {
             .task(id: model.audio.isRunning) {
                 showsElapsed = false
                 isQuietMic = false
+                isClipping = false
                 guard model.audio.isRunning else { return }
                 try? await Task.sleep(for: .milliseconds(2500))
                 guard !Task.isCancelled, model.audio.isRunning else { return }
@@ -479,11 +482,7 @@ struct FloatingPillView: View {
                 guard !Task.isCancelled, model.audio.isRunning else { return }
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { showsElapsed = true }
             }
-            .onChange(of: model.audio.level) { _, level in
-                if isQuietMic && level >= 0.01 {
-                    withAnimation(Theme.snappy) { isQuietMic = false }
-                }
-            }
+            .background(PillLevelWatcher(audio: model.audio, isQuiet: $isQuietMic, isClipping: $isClipping))
             .onChange(of: phase) { old, new in
                 hoveredControl = nil
                 Logger(subsystem: "com.ruddvz.dictator", category: "start")
@@ -820,8 +819,8 @@ struct FloatingPillView: View {
             if isQuietMic && model.audio.peakLevel < 0.005 {
                 return .init(title: "Microphone quiet or muted", shortcut: nil)
             }
-            if model.audio.level > 0.98 {
-                return .init(title: "Audio clipping — speaking too loudly", shortcut: nil)
+            if isClipping {
+                return .init(title: "Too loud. Move back from the mic", shortcut: nil)
             }
             return nil
         case .meetingStarting:
@@ -841,7 +840,7 @@ struct FloatingPillView: View {
         let hint: String? = if case .finished(let value) = cardState { value } else { nil }
         let needsAccessibility = !model.insertion.accessibilityAvailable
         let shownHint = model.didInsertCurrentDictation
-            ? (model.insertion.lastDeliveryVerified ? "Inserted" : "Paste sent — check the field")
+            ? (model.insertion.lastDeliveryVerified ? "Inserted" : "Pasted. Check the field")
             : (model.insertion.isEnabled ? hint : (needsAccessibility ? "Accessibility needed to type" : "Typing into apps is off"))
         let isSuccess = model.didInsertCurrentDictation && model.insertion.lastDeliveryVerified
         return VStack(alignment: .leading, spacing: Theme.s2) {
@@ -1140,6 +1139,33 @@ struct FloatingPillView: View {
 }
 
 /// The tooltip that floats above the pill.
+/// Watches the microphone level for the pill's hints. Only this view reads the level, so the pill
+/// itself redraws when a hint changes, not with every audio buffer.
+private struct PillLevelWatcher: View {
+    let audio: AudioService
+    @Binding var isQuiet: Bool
+    @Binding var isClipping: Bool
+    @State private var lastClip = Date.distantPast
+    /// How long "Too loud" outlives the last clipped buffer.
+    private static let hold: TimeInterval = 2
+
+    var body: some View {
+        Color.clear
+            .accessibilityHidden(true)
+            .onChange(of: audio.level) { _, level in
+                if isQuiet && level >= 0.01 {
+                    withAnimation(Theme.snappy) { isQuiet = false }
+                }
+                if level > 0.98 {
+                    lastClip = Date()
+                    if !isClipping { withAnimation(Theme.snappy) { isClipping = true } }
+                } else if isClipping && Date().timeIntervalSince(lastClip) > Self.hold {
+                    withAnimation(Theme.snappy) { isClipping = false }
+                }
+            }
+    }
+}
+
 private struct PillHint: View {
     struct Content: Equatable {
         var title: String

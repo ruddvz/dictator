@@ -81,7 +81,7 @@ When a web or Electron app (Chrome, Slack, VS Code, Codex) doesn't accept direct
 
 ## Shortcuts
 
-All of these can be changed in **Settings → Shortcuts**.
+The dictation, editing and insertion keys can be changed in **Settings → Shortcuts**. The ⌘ keys work while Dictator is in front.
 
 | Action | Default |
 |---|---|
@@ -94,6 +94,9 @@ All of these can be changed in **Settings → Shortcuts**.
 | Undo insertion | **⌥⇧U** |
 | Silent capture | **⌥⇧M** |
 | Hide or show the sidebar | **⌃⌘S** |
+| Go to a page, Home to Vocabulary | **⌘1** to **⌘7** |
+| Transcribe a file | **⌘O** |
+| All shortcuts | **⌘/** |
 | Settings | **⌘,** |
 
 ## Privacy

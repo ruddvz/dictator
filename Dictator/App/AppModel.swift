@@ -87,6 +87,12 @@ final class AppModel {
     let capture = CaptureController()
     let recorder: SessionRecorder
 
+    /// Set by "Add a word to Vocabulary…" elsewhere, so the page opens with its editor up.
+    var wantsNewVocabularyWord = false
+    /// Set by File → Transcribe a File…; the Files page opens its file chooser and clears it.
+    var wantsFileChooser = false
+    /// Whether the keyboard shortcuts sheet is up, so the Help menu can open it too.
+    var showsShortcuts = false
     var screen: Screen = .dictation {
         didSet {
             if oldValue != screen { capture.cancel() }
@@ -1750,7 +1756,7 @@ final class AppModel {
     func copyDictation(_ entry: DictationHistoryEntry) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(entry.text, forType: .string)
-        dictationHistoryMessage = "Copied to the clipboard."
+        // The row's button turns into a check. A line of text here pushed the whole list down.
     }
 
     /// Deletes one entry right away and keeps it in memory for a few seconds so it can be undone.

@@ -133,16 +133,16 @@ Each color has a light and dark value (`Theme.dynamic`). Light is the default; S
 | `selection` | #E0E7E2 | #26302B | selected sidebar row |
 | `hover` | #E7ECE8 | #1E2522 | hover fills |
 | `hairline` | #DCE1DD | #2C3430 | borders, dividers |
-| `ink` / `ink2` / `ink3` | #1E2321 / #626B66 / #5D6761 | #E9EEEB / #9BA6A0 / #8B9690 | primary / secondary / tertiary text; secondary and tertiary now meet 4.5:1 on the common window, sheet and inset surfaces |
-| `signal` | #4F7F6A | #7FB39C | the one accent: primary buttons, live mic, progress |
+| `ink` / `ink2` / `ink3` | #1E2321 / #525B56 / #656E69 | #E9EEEB / #A9B4AE / #8B9690 | primary / secondary / tertiary text. Every text colour, including `signal` and the state colours, is at least 4.5:1 on `paper`, `sheet` and `well` in both modes (`ThemeContrastTests`) |
+| `signal` | #456F5C | #7FB39C | the one accent: primary buttons, live mic, progress |
 | `signalSoft` | #E3ECE7 | #22322B | tinted fills (active capture, selected cards) |
 | `heroBase` | #18201C | #0E1311 | home hero panel, dark in both modes |
 | `heroInk` / `heroInk2` | #F1F4F2 / #AAB8B0 | #E9EEEB / #9BA6A0 | text and button on the hero |
 | `heroGlow` | #7FB39C | #7FB39C | sage lit for the dark hero: ambient glow, voice ribbon, title accent |
 | `heroMist` | #8FA7B4 | #7F97A4 | fog glow in the ambient field only; never an accent |
 | `keycap` / `keycapEdge` | #DDE7E1 / #9DB5A8 | #2A3A33 / #4C6A5C | shortcut keys |
-| `finishing` | #6F8796 | #9AB2C0 | slate: transcribing |
-| `success` / `danger` | #3F7A5C / #B5534A | #8CC4A5 / #E0877E | done / errors and conflicts |
+| `finishing` | #546C7B | #9AB2C0 | slate: transcribing |
+| `success` / `danger` | #3B7456 / #A64840 | #8CC4A5 / #E0877E | done / errors and conflicts |
 
 The pill panel is forced dark, so the pill and its card use the dark values of `paper`, `ink`, `ink2`, `hairline`, `well` and `signal`, with no colours of their own. The system accent color is not used. Sage is the only accent; red appears only for errors.
 
@@ -213,8 +213,10 @@ New York (`Font.display`, the system serif) at a regular weight for titles and f
 - **Sections:** `SectionTitle(_:subtitle:trailing:)` is the one in-page heading (`hkTitle3`, at least `fieldHeight` tall so a search field or icon button beside it never changes the row). `PageSection` adds its content `sectionTitleGap` below; `SettingsGroup` titles use `SectionTitle` too. `SectionRule` is the hairline between sections.
 - **Surfaces:** `surface(_ style:radius:)` draws fill + edge; `card(padding:style:)` adds `cardPadding` and full width. Styles: `.well`, `.outlined`, `.wellOutlined`, `.selected`, `.tinted`, `.soft`. Also `SettingsGroup`, `GroupRow`, `ListGroup`, `RowDivider`.
 - **Selectable cards:** `SelectableCard` (optional glyph, `hkCardTitle`, sage check when chosen, `hkCaption` description, optional footer pinned to the bottom; `well` → `hover` → `signalSoft` with a `selectedStroke` `signal` edge) inside `CardGrid`, a `Grid` whose rows take their tallest card's height with `gridGap` gutters. Used by Style's cleanup and tone cards and the Transforms tiles; Insights' voice tiles use `CardGrid` with `InsightCard`.
-- **Rows:** `SettingsRow` (label, one-line detail capped at `detailWidth`, right-aligned control, ≥ `rowMinHeight`), `GroupRow`, `ListRow` (hover fill and actions, ≥ `listRow`).
-- **Controls:** `PrimaryButtonStyle(tint:foreground:)`, `SecondaryButtonStyle(minWidth:)`, `DestructiveButtonStyle`, `IconButtonStyle` (`fieldHeight` square), `ToolbarButtonStyle`, `MenuPicker`, `RowToggle`, `UnderlineTabs`, `SearchField` (Home history, Files, Meeting notes), `Keycap` / `KeycapShortcut`.
+- **Rows:** `SettingsRow` (label, short detail that wraps in full, capped at `detailWidth`, right-aligned control, ≥ `rowMinHeight`), `GroupRow`, `ListRow` (hover fill and actions, ≥ `listRow`).
+- **Controls:** `PrimaryButtonStyle(tint:foreground:)`, `SecondaryButtonStyle(minWidth:)`, `DestructiveButtonStyle`, `IconButtonStyle` (`fieldHeight` square), `ToolbarButtonStyle`, `MenuPicker`, `RowToggle`, `UnderlineTabs`, `SearchField` (Home history, Files, Meeting notes, Vocabulary; `autofocus` when a button opens it), `Keycap` / `KeycapShortcut`.
+- **Deletes:** remove at once and offer `UndoBar` for a few seconds. Ask first only for deletes that can't be undone, such as clearing all history or a meeting note.
+- **Live words:** `FollowingScroll` keeps growing text at its newest words, and stops while the reader has scrolled up.
 - **Insights page:** `InsightCard`s (`.wellOutlined`, `cardPaddingL`), `hkFigureXL` metrics, `CategoryBar`s in `signal` at falling opacity over a `track`, and `InsightsHeatmap` (its cell geometry is chart-local).
 - **Languages sheet:** `LanguagePickerSheet` on `sheet`: a `well` search field, a `signalSoft` "Selected" chip, and a 3-column grid of `LanguageTile`s.
 - **Sheets:** `EditorSheet` (`hkSheetTitle`, subtitle, close, footer note, Cancel + primary; `sheetWidth`), `SheetField` (`well`, hairline, `signal` focus ring), `SheetNotice` (`danger`); inline `TextEditor`s use `.editorField()`.

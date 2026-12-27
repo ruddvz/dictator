@@ -165,12 +165,16 @@ struct MeetingNotesView: View {
                         Text(captureStatusTitle).font(.hkTitle2)
                     }
                     HStack(spacing: Theme.s3) {
-                        LevelMeter(value: Double(service.activeAudioLevel))
+                        // Only the meter follows the level, so the notes beside it don't redraw
+                        // with every audio buffer; the clock ticks on its own.
+                        MeetingLevel(meeting: service) { LevelMeter(value: Double($0)) }
                             .frame(width: Theme.meterWidth)
                             .accessibilityLabel("Meeting audio input level")
-                        Text(durationLabel(service.activeDuration))
-                            .font(.hkCallout.monospacedDigit())
-                            .foregroundStyle(Theme.ink2)
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            Text(MeetingDigest.clock(context.date.timeIntervalSince(service.activeMeetingStartedAt ?? context.date)))
+                        }
+                        .font(.hkCallout.monospacedDigit())
+                        .foregroundStyle(Theme.ink2)
                     }
                 } else if service.isFinalizing || service.isStarting {
                     Text(service.isFinalizing ? "Saving the transcript" : "Getting ready").font(.hkTitle2)
@@ -222,7 +226,7 @@ struct MeetingNotesView: View {
         VStack(alignment: .leading, spacing: Theme.stackGap) {
             Label("Recovered unfinished meeting", icon: .undo)
                 .font(.hkTitle3)
-            Text("Partial transcript from \(draft.audioSource.rawValue.lowercased()), started \(draft.startedAt.formatted(date: .abbreviated, time: .shortened)), \(durationLabel(draft.duration)) long. Audio was not saved.")
+            Text("Partial transcript from \(draft.audioSource.rawValue.lowercased()), started \(draft.startedAt.formatted(date: .abbreviated, time: .shortened)), \(MeetingDigest.lengthLabel(draft.duration).lowercased()) long. Audio was not saved.")
                 .font(.hkCallout)
                 .foregroundStyle(Theme.ink2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -294,7 +298,7 @@ struct MeetingNotesView: View {
     private var liveTranscript: some View {
         VStack(alignment: .leading, spacing: Theme.sectionTitleGap) {
             SectionTitle(service.isFinalizing ? "Saving transcript" : "Live transcript")
-            ScrollView {
+            FollowingScroll(text: service.transcriber.text) {
                 Text(service.transcriber.text.isEmpty ? "Listening…" : service.transcriber.text)
                     .font(.hkBody)
                     .lineSpacing(Theme.leading)
@@ -321,7 +325,7 @@ struct MeetingNotesView: View {
                             .textFieldStyle(.plain)
                         HStack(spacing: Theme.s3) {
                             Text(note.createdAt.formatted(date: .abbreviated, time: .shortened))
-                            Text(durationLabel(note.duration))
+                            Text(MeetingDigest.lengthLabel(note.duration))
                             Text("On this Mac")
                         }
                         .font(.hkCallout)
@@ -440,14 +444,6 @@ struct MeetingNotesView: View {
         }
     }
 
-    private var privacyNote: some View {
-        Label("Transcribed on this Mac. Partial text is checkpointed for recovery; audio is never saved.",
-              icon: .shield)
-            .font(.hkCaption)
-            .foregroundStyle(Theme.ink2)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
     private func startMeeting() {
         model.startMeeting()
     }
@@ -467,11 +463,6 @@ struct MeetingNotesView: View {
         exportDocument = MeetingNoteDocument(text: text)
         isExporting = true
     }
-
-    private func durationLabel(_ seconds: TimeInterval) -> String {
-        let minutes = max(0, Int(seconds) / 60)
-        return "\(minutes / 60)h \(minutes % 60)m"
-    }
 }
 
 /// One note in the list: title, first line, and date, with a selection fill like the sidebar.
@@ -489,9 +480,10 @@ private struct MeetingNoteRow: View {
                     .font(.hkCaption)
                     .foregroundStyle(Theme.ink2)
                     .lineLimit(1)
-                Text(note.createdAt.formatted(date: .abbreviated, time: .shortened))
+                Text("\(note.createdAt.formatted(date: .abbreviated, time: .shortened)) · \(MeetingDigest.lengthLabel(note.duration))")
                     .font(.hkMeta)
                     .foregroundStyle(Theme.ink3)
+                    .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Theme.s3)
