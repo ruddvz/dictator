@@ -60,7 +60,7 @@ A 4-pt grid. Views use the role tokens below the steps, so a page can't pick its
 | R4 | `Theme.r4` | 4 | small marks and pill key caps |
 | RC | `Theme.controlRadius` | 10 | buttons, menus, fields, sidebar rows |
 | RS | `Theme.stageControlRadius` | 12 | the button on a stage |
-| — | `Capsule` | h ÷ 2 | chips, pill, step strip |
+| | `Capsule` | h ÷ 2 | chips, pill, step strip |
 
 Nested corners are concentric: `Theme.inner(outer, padding:)` gives `outer − padding`, never under R4. Cards (R2) sit at least S4 inside the sheet (R1), so their corners never pinch.
 
@@ -86,18 +86,18 @@ Nested corners are concentric: `Theme.inner(outer, padding:)` gives `outer − p
 | H6 | `Theme.listRow` | 52 | minimum list row |
 | H7 | `Theme.rowMinHeight` | 64 | settings row: label + description + control |
 | H8 | `Theme.optionCardHeight` | 136 | `SelectableCard` minimum |
-| — | `editorShort` / `editorMedium` / `editorTall` | 72 / 140 / 220 | inline editors' minimum heights |
-| — | `editorShortMax` / `editorTallMax` | 120 / 260 | where editors stop growing |
-| — | `progressHeight` / `dot` / `shareBar` | 4 / 8 / 8 | thin progress tracks / status dots / bars in a chart of shares |
-| — | `homeStageHeight` / `fileStageHeight` / `recorderHeight` | 272 / 248 / 92 | Home's stage above its figures / the drop zone / the words on the meeting recorder |
-| — | `headline` / `headlineHeight` | 58 / 70 | Home's line and its slot |
-| — | `washHeight` / `notesMinHeight` | 260 / 280 | the silk behind a page title / notes list and editor |
+| | `editorShort` / `editorMedium` / `editorTall` | 72 / 140 / 220 | inline editors' minimum heights |
+| | `editorShortMax` / `editorTallMax` | 120 / 260 | where editors stop growing |
+| | `progressHeight` / `dot` / `shareBar` | 4 / 8 / 8 | thin progress tracks / status dots / bars in a chart of shares |
+| | `homeStageHeight` / `fileStageHeight` / `recorderHeight` | 272 / 248 / 92 | Home's stage above its figures / the drop zone / the words on the meeting recorder |
+| | `headline` / `headlineHeight` | 58 / 70 | Home's line and its slot |
+| | `washHeight` / `notesMinHeight` | 260 / 280 | the silk behind a page title / notes list and editor |
 | I1 | `Theme.iconXS` | 12 | chevrons, tiny checks |
 | I2 | `Theme.iconS` | 14 | chips, meta lines, arrows |
 | I3 | `Theme.iconM` | 16 | buttons, inline glyphs, the selected check |
 | I4 | `Theme.iconL` | 18 | sidebar, nav, option cards, notices |
 | I5 | `Theme.iconXL` | 28 | empty states, feature glyphs, brand mark |
-| — | `iconColumn` / `iconTile` | 20 / 32 | fixed glyph slot so labels line up / notice tile, a history row's app icon |
+| | `iconColumn` / `iconTile` | 20 / 32 | fixed glyph slot so labels line up / notice tile, a history row's app icon |
 | W | `Theme.pageWidth` | 1040 | shared page column maximum, with 40 pt gutters (see `pageLayout`) |
 | WH | `Theme.homeWidth` | 1040 | Home, Insights, Train, Meeting notes |
 | WC | `Theme.sideColumn` | 280 | side list beside a home-width column (notes, Train words) |
@@ -110,7 +110,7 @@ Nested corners are concentric: `Theme.inner(outer, padding:)` gives `outer − p
 | WE | `Theme.noteWidth` | 384 | centred empty-state messages |
 | WT | `Theme.sheetWidth` / `sheetWidthWide` | 520 / 620 | editor sheets / grid sheets (languages) |
 | WP | `Theme.popoverWidth` | 320 | toolbar popovers |
-| — | `searchWidth` / `timeColumn` / `valueWidth` / `meterWidth` | 180 / 80 / 48 / 120 | search text, the time beside a cancelled dictation, numeric readouts, level meters |
+| | `searchWidth` / `timeColumn` / `valueWidth` / `meterWidth` | 180 / 80 / 48 / 120 | search text, the time beside a cancelled dictation, numeric readouts, level meters |
 
 `pageLayout` centres a 1040 frame and anchors each page's column to its left edge, so a page title sits at the same x on every screen. Narrower pages end earlier on the right instead of shifting left and right.
 
