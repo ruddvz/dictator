@@ -1,6 +1,6 @@
 # Dictator progress
 
-## Completed: 2.0 checked on the Mac (2026-12-28), not yet merged
+## Completed: 2.0 checked on the Mac and merged into main (2026-12-28), not released
 
 - main (Whisper engine, writing structure, batch queue, speaker tools) is merged into `cleo/zealous-euler-6sdtez`. Data backed up first to `~/Dictator-backups/2026-12-27-before-2.0/`. 501 tests, 10 skipped, 0 failures.
 - Fixed: blank menu bar card and missing drop-down ticks (both macOS 27 hiding menu images), Train trash over the word count, cut-off labels, setup card in short windows, bar ribbon's hard end, "1 novels' worth", repeated limits in New transform, Home header 18 pt taller than designed.
@@ -23,7 +23,7 @@
 | Silent Lab | 90 | Capture needs AirPods motion |
 | Meeting notes | 88 | Recording never tried |
 
-- Next: the owner decides on merging ruddvz/dictator#5 and releasing. `sudo xcodebuild -runFirstLaunch` is needed once before `install.sh` works on this Mac.
+- Next: the owner decides when to release (date the CHANGELOG, then `./Scripts/release.sh`). `sudo xcodebuild -runFirstLaunch` is needed once before `install.sh` works on this Mac.
 
 ## Completed: versions and README for 2.0 (2026-12-27)
 
