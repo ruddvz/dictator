@@ -305,8 +305,8 @@ struct Notice: Identifiable {
         }
         if let milestone = [100_000, 50_000, 25_000, 10_000, 5_000, 1_000].first(where: { ledger.totalWords >= $0 }) {
             notices.append(Notice(id: "words", kind: .milestone, icon: .sparkle,
-                                  title: "Past \(milestone.formatted()) words",
-                                  detail: "About \(milestone / 40) minutes of typing at 40 words a minute."))
+                                  title: "You are now \(SpeakerRank.current(words: milestone).title)",
+                                  detail: "Past \(milestone.formatted()) words. That is about \((milestone / 40).formatted()) minutes of typing at 40 words a minute."))
         }
         return notices
     }
@@ -341,8 +341,8 @@ private struct NoticesPopover: View {
                 VStack(spacing: Theme.s2) {
                     Glyph(.check, size: Theme.iconL)
                         .foregroundStyle(Theme.signal)
-                    Text("All quiet").font(.hkCardTitle)
-                    Text("Nothing needs you right now.")
+                    Text("No demands").font(.hkCardTitle)
+                    Text("Everything works. Nothing needs you right now.")
                         .font(.hkCallout)
                         .foregroundStyle(Theme.ink2)
                 }
@@ -416,13 +416,18 @@ private struct ProfilePopover: View {
                 ProfileAvatar(size: 44)
                 VStack(alignment: .leading, spacing: Theme.s0) {
                     Text(ProfileAvatar.fullName).font(.hkHeadline)
-                    Label("Local profile, kept on this Mac", icon: .lock)
-                        .hushIconSize(Theme.iconXS)
+                    Text(SpeakerRank.current(words: ledger.totalWords).title).font(.hkQuote)
+                    Text(SpeakerRank.progress(words: ledger.totalWords))
                         .font(.hkMeta)
-                        .foregroundStyle(Theme.ink2)
+                        .foregroundStyle(Theme.stageInk2)
                 }
+                .lineLimit(1)
+                Spacer(minLength: 0)
             }
             .padding(Theme.s4)
+            .stage { SilkView(pattern: .home) }
+            .accessibilityElement(children: .combine)
+            .padding(Theme.s2)
 
             HStack(spacing: 0) {
                 stat(ledger.totalWords.formatted(), "words")
@@ -445,6 +450,13 @@ private struct ProfilePopover: View {
             RowDivider()
 
             VStack(spacing: Theme.s0) {
+                Label("Local profile, kept on this Mac", icon: .lock)
+                    .hushIconSize(Theme.iconXS)
+                    .font(.hkMeta)
+                    .foregroundStyle(Theme.ink2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Theme.s3)
+                    .padding(.vertical, Theme.s1)
                 link("Vocabulary", .vocabulary) { $0.screen = .personalization }
                 link("Insights", .insights) { $0.screen = .insights }
                 link("Keyboard shortcuts", .keyboard) { _ in showShortcuts() }
@@ -560,7 +572,7 @@ struct KeyboardShortcutsSheet: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: Theme.s1) {
                     Text("Keyboard shortcuts").font(.hkSheetTitle)
-                    Text("Change them in Settings → Shortcuts.").font(.hkCaption).foregroundStyle(Theme.ink2)
+                    Text("How to give the orders. Change them in Settings → Shortcuts.").font(.hkCaption).foregroundStyle(Theme.ink2)
                 }
                 Spacer()
                 Button("Close", icon: .close) { dismiss() }

@@ -560,9 +560,14 @@ struct EmptyState<Action: View>: View {
 
     var body: some View {
         VStack(spacing: Theme.s2) {
+            // A silent voice: the ribbon lying flat behind the glyph's tile, waiting for something to say.
             Glyph(icon, size: Theme.iconXL)
-                .foregroundStyle(Theme.ink3)
-                .padding(.bottom, Theme.s1)
+                .foregroundStyle(Theme.signal)
+                .frame(width: Theme.emptyTile, height: Theme.emptyTile)
+                .background { LiftedShape() }
+                .background { SilentRibbon().fill(Theme.signalEdge).frame(width: Theme.emptyTile * 4, height: Theme.s5) }
+                .padding(.bottom, Theme.s2)
+                .accessibilityHidden(true)
             Text(title)
                 .font(.hkCardTitle)
                 .foregroundStyle(Theme.ink)
@@ -578,6 +583,14 @@ struct EmptyState<Action: View>: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, Theme.s6)
         .reveal()
+    }
+}
+
+/// The breath ribbon at rest, held still.
+private struct SilentRibbon: Shape {
+    func path(in rect: CGRect) -> Path {
+        BreathRibbon.path(in: rect.size, energy: 0, mode: .rest, time: 0)
+            .offsetBy(dx: rect.minX, dy: rect.minY)
     }
 }
 

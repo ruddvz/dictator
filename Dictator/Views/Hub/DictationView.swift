@@ -373,7 +373,7 @@ struct DictationView: View {
     /// Empty history: the same centred empty state as every other page's lists.
     private var emptyHistory: some View {
         EmptyState(icon: model.savesDictationHistory ? .clock : .lock,
-                   title: model.savesDictationHistory ? "Nothing dictated yet" : "History is off",
+                   title: model.savesDictationHistory ? "Not a word yet" : "History is off",
                    message: model.savesDictationHistory
                        ? "Each dictation is kept here on this Mac, grouped by day, ready to copy or edit again."
                        : "Turn it on to keep recent dictations on this Mac, ready to copy or edit again.") {
@@ -482,7 +482,7 @@ struct HomeStage: View {
         case .live: "Listening on this Mac"
         case .waiting: "One moment"
         case .working: "Almost there"
-        case .rest: Self.greeting() + (hasProblem ? "." : ". Ready when you are.")
+        case .rest: Self.greeting() + (hasProblem ? "." : ". \(Wording.today())")
         }
     }
 
@@ -490,7 +490,7 @@ struct HomeStage: View {
         switch phase {
         case .live: "Listening."
         case .waiting: "Opening the microphone…"
-        case .working: "Writing it down…"
+        case .working: Wording.writing
         case .rest: "\(verb) \(model.dictationShortcut.label) and talk."
         }
     }
@@ -698,7 +698,7 @@ private struct NextStepRow: View {
                 detail: "Casual in Messages, formal in Mail. Pick a style for each kind of app.",
                 action: "Choose styles") { $0.screen = .style },
             !model.dictationTerms.isEmpty || !model.dictationSnippets.isEmpty ? nil : Step(
-                id: "vocabulary", title: "Teach Dictator your words",
+                id: "vocabulary", title: "Put words in Dictator’s mouth",
                 detail: "Add names and jargon once. Recognition and spelling follow everywhere.",
                 action: "Add words") { $0.screen = .personalization },
         ].compactMap { $0 }

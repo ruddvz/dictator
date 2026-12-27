@@ -125,6 +125,23 @@ struct SilkView: View {
     static func energy(level: Float) -> Double { pow(Double(min(1, max(0, level))), 0.6) }
 }
 
+extension SilkPattern {
+    /// The whole drawing as one still picture, for a place that can't hold a view (the menu's card).
+    @MainActor
+    func still(size: CGSize, scale: CGFloat) -> NSImage? {
+        let width = Int(size.width * scale), height = Int(size.height * scale)
+        let layers = zip(bands, SilkLayerView.components(of: self)).compactMap { band, color in
+            SilkLayerView.image(of: band, in: self, color: color, width: width, height: height, scale: Double(scale))
+        }
+        guard layers.count == bands.count else { return nil }
+        return NSImage(size: size, flipped: false) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            for layer in layers { context.draw(layer, in: rect) }
+            return true
+        }
+    }
+}
+
 private struct SilkLayers: NSViewRepresentable {
     var pattern: SilkPattern
     var energy: Double
@@ -366,6 +383,20 @@ final class SilkLayerView: NSView {
         }
     }
 
+    /// The pattern's colours as sRGB components, in the appearance being drawn for.
+    static func components(of pattern: SilkPattern) -> [[Double]] {
+        pattern.bands.map { band in
+            let color: Color = switch band.tint {
+            case .glow: Theme.heroGlow
+            case .mist: Theme.heroMist
+            case .pale: Theme.silkPale
+            case .signal: Theme.signal
+            }
+            guard let resolved = NSColor(color).usingColorSpace(.sRGB) else { return [0, 0, 0] }
+            return [Double(resolved.redComponent), Double(resolved.greenComponent), Double(resolved.blueComponent)]
+        }
+    }
+
     private func resolvedColors(for pattern: SilkPattern) -> [[Double]] {
         var colors: [[Double]] = []
         effectiveAppearance.performAsCurrentDrawingAppearance {
@@ -373,21 +404,12 @@ final class SilkLayerView: NSView {
             bloom.colors = [glow.withAlphaComponent(0.8).cgColor, glow.withAlphaComponent(0.25).cgColor,
                             glow.withAlphaComponent(0).cgColor]
             bloom.locations = [0, 0.4, 1]
-            colors = pattern.bands.map { band in
-                let color: Color = switch band.tint {
-                case .glow: Theme.heroGlow
-                case .mist: Theme.heroMist
-                case .pale: Theme.silkPale
-                case .signal: Theme.signal
-                }
-                guard let resolved = NSColor(color).usingColorSpace(.sRGB) else { return [0, 0, 0] }
-                return [Double(resolved.redComponent), Double(resolved.greenComponent), Double(resolved.blueComponent)]
-            }
+            colors = Self.components(of: pattern)
         }
         return colors
     }
 
-    nonisolated private static func image(of band: SilkPattern.Band, in pattern: SilkPattern, color: [Double],
+    nonisolated fileprivate static func image(of band: SilkPattern.Band, in pattern: SilkPattern, color: [Double],
                                           width: Int, height: Int, scale: Double) -> CGImage? {
         let coverage = SilkRaster.coverage(of: band, threads: pattern.threads, fadesDown: pattern.fadesDown,
                                            width: width, height: height, scale: scale)

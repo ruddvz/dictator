@@ -49,7 +49,7 @@ struct TransformView: View {
         ScrollView {
             PageColumn {
                 PageHeader(title: "Transforms",
-                           subtitle: "Rewrite a transcript or selected text on this Mac. You always see the result first.") {
+                           subtitle: "You said it. Now say it better. Rewrites happen on this Mac, and you see the result first.") {
                     Button("New transform", icon: .plus) {
                         styleEditorRequest = WritingStyleEditorRequest(preset: nil)
                     }

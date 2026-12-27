@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage("settingsSection") private var section: Section = .dictation
+    @State private var query = ""
 
     /// Short sections, so none scrolls for screens. "General" was split into the first five;
     /// a saved "General" falls back to Dictation.
@@ -46,28 +47,35 @@ struct SettingsView: View {
         // The title and section nav stay put; only the section's content scrolls, so the nav is
         // always in reach.
         PageColumn {
-            PageHeader(title: "Settings")
+            PageHeader(title: "Settings") {
+                SearchField(prompt: "Search settings", text: $query, onClose: query.isEmpty ? nil : { query = "" })
+                    .onSubmit { if let first = SettingsIndex.matches(query).first { open(first) } }
+            }
 
             HStack(alignment: .top, spacing: Theme.s6) {
-                SettingsNav(section: $section)
+                SettingsNav(section: $section) { query = "" }
                     .frame(width: Theme.settingsNavWidth)
                 ScrollView {
                     VStack(alignment: .leading, spacing: Theme.s6) {
-                        switch section {
-                        case .dictation: DictationSettings()
-                        case .shortcuts: ShortcutSettings()
-                        case .cleanup: CleanupSettings()
-                        case .system: SystemSettings()
-                        case .appearance: AppearanceSettings()
-                        case .insertion: InsertionSettings()
-                        case .data: DataSettings()
-                        case .about: AboutSettings()
+                        if isSearching {
+                            SettingsResults(query: query, open: open)
+                        } else {
+                            switch section {
+                            case .dictation: DictationSettings()
+                            case .shortcuts: ShortcutSettings()
+                            case .cleanup: CleanupSettings()
+                            case .system: SystemSettings()
+                            case .appearance: AppearanceSettings()
+                            case .insertion: InsertionSettings()
+                            case .data: DataSettings()
+                            case .about: AboutSettings()
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.bottom, Theme.pageBottom)
                     .shadowRoomInside()
-                    .id(section)
+                    .id(isSearching ? "search" : section.rawValue)
                     // The old section leaves almost at once, so two forms never overlap mid-fade;
                     // the new one settles in from just below.
                     .transition(.asymmetric(
@@ -78,13 +86,23 @@ struct SettingsView: View {
                 .shadowRoomOutside()
             }
             .animation(Theme.snappy, value: section)
+            .animation(Theme.snappy, value: isSearching)
         }
         .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private var isSearching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    private func open(_ entry: SettingsIndex.Entry) {
+        section = entry.section
+        query = ""
     }
 }
 
 private struct SettingsNav: View {
     @Binding var section: SettingsView.Section
+    /// Also called for the section already open, which is how a search over it ends.
+    var onChoose: () -> Void
     @State private var hovered: SettingsView.Section?
     @Namespace private var selection
 
@@ -94,6 +112,7 @@ private struct SettingsNav: View {
                 let selected = item == section
                 Button {
                     withAnimation(Theme.snappy) { section = item }
+                    onChoose()
                 } label: {
                     HStack(spacing: Theme.s3) {
                         Glyph(item.icon, size: Theme.iconL)
@@ -604,6 +623,8 @@ private struct AboutSettings: View {
                 Text("Dictator")
                     .font(.hkStageTitle)
                     .tracking(-0.8)
+                Text(Wording.tagline)
+                    .font(.hkQuote)
                 Text("Version \(version)")
                     .font(.hkCallout.monospacedDigit())
                     .foregroundStyle(Theme.stageInk2)

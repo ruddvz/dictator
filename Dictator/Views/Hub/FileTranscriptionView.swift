@@ -47,7 +47,7 @@ struct FileTranscriptionView: View {
         ScrollView {
             PageColumn {
                 PageHeader(title: "Files",
-                           subtitle: "Turn a recording into text and subtitles, on this Mac.") {
+                           subtitle: "Put a recording on the record: text and subtitles, made on this Mac.") {
                     // The source card offers "Choose file…" until a file is picked.
                     if workspace.selectedURL != nil {
                         Button("Choose another…", icon: .folder) { chooseFile() }
@@ -362,7 +362,7 @@ struct FileTranscriptionView: View {
             }
             if filteredSessions.isEmpty {
                 EmptyState(icon: historySearch.isEmpty ? .clock : .search,
-                           title: historySearch.isEmpty ? "No file transcripts yet" : "No matches",
+                           title: historySearch.isEmpty ? "Nothing on the record yet" : "No matches",
                            message: historySearch.isEmpty ? "Finished transcripts stay here, on this Mac."
                                : "Search by file name or words in the transcript.")
             } else {

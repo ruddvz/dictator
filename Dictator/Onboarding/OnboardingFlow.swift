@@ -20,7 +20,7 @@ enum OnboardingStep: Int, CaseIterable, Identifiable, Sendable {
         case .permissions: "Three permissions"
         case .micTest: "Check your microphone"
         case .shortcut: "Your dictation key"
-        case .practice: "Try one dictation"
+        case .practice: "Give your first order"
         case .whisper: "Now whisper it"
         }
     }

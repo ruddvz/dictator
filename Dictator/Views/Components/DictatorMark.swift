@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The numbers behind Dictator's mark: a D made of a text cursor and a voice. `Scripts/brand/mark.mjs`
-/// draws the icon, the menu bar glyph and the logo files with the same ones; change both together.
+/// draws the icon and the logo files with the same ones; change both together.
 ///
 /// The mark is 1 tall, y runs down, and (0, 0) is the middle of the cursor's right edge.
 enum MarkGeometry {
@@ -21,7 +21,7 @@ enum MarkGeometry {
 }
 
 /// Dictator's mark in two colours: the cursor in ink, the voice in sage. While Dictator listens the
-/// bowl fills towards the cursor. Size it by its height; the menu bar uses the template image instead.
+/// bowl fills towards the cursor. Size it by its height; the menu bar uses `MenuBarIcon` instead.
 struct DictatorMark: View {
     var height: CGFloat
     var live = false

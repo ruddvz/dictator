@@ -110,7 +110,7 @@ struct PersonalizationView: View {
         ScrollView {
             PageColumn {
                 PageHeader(title: "Vocabulary",
-                           subtitle: "Teach Dictator the words, shortcuts and fixes you use.") {
+                           subtitle: "Names, shortcuts and fixes, the way you want them. You have the final word.") {
                     if section == .vocabulary {
                         Button("Import…", icon: .download) {
                             wordListMessage = model.importVocabularyWordList()
@@ -247,7 +247,7 @@ struct PersonalizationView: View {
     @ViewBuilder
     private var snippetList: some View {
         if filteredSnippets.isEmpty {
-            listEmpty(query.isEmpty ? "No snippets yet" : "No matching snippets",
+            listEmpty(query.isEmpty ? "Say less, type more" : "No matching snippets",
                       query.isEmpty ? "Add a short cue and the text it should become." : "Try another cue or phrase.")
         } else {
             ListGroup {
@@ -269,7 +269,7 @@ struct PersonalizationView: View {
     @ViewBuilder
     private var vocabularyList: some View {
         if filteredVocabulary.isEmpty && query.isEmpty {
-            EmptyState(icon: .vocabulary, title: "No words yet",
+            EmptyState(icon: .vocabulary, title: "Put in a word",
                        message: "Add names, product terms and jargon, and Dictator spells them the way you do.") {
                 HStack(spacing: Theme.s2) {
                     ForEach(Self.sampleTerms, id: \.self) { term in
@@ -297,7 +297,7 @@ struct PersonalizationView: View {
     @ViewBuilder
     private var correctionList: some View {
         if filteredCorrections.isEmpty {
-            listEmpty(query.isEmpty ? "No corrections yet" : "No matching corrections",
+            listEmpty(query.isEmpty ? "Dictator stands to be corrected" : "No matching corrections",
                       query.isEmpty ? "Add what Dictator hears and what you meant." : "Try another phrase.")
         } else {
             ListGroup {

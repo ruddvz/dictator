@@ -16,7 +16,7 @@ final class MotionSnapshotTests: XCTestCase {
             ("waiting", 0, true, "One moment", "Opening the microphone…"),
             ("whisper", 0.15, false, "Listening on this Mac", "Listening."),
             ("live", 0.75, false, "Listening on this Mac", "Listening."),
-            ("working", 0, true, "Almost there", "Writing it down…"),
+            ("working", 0, true, "Almost there", Wording.writing),
         ]
         for state in states {
             for scheme in [ColorScheme.light, .dark] {

@@ -1,4 +1,4 @@
-// Builds every Dictator brand asset from `mark.mjs`: the app icon, the menu bar glyphs, the logo
+// Builds every Dictator brand asset from `mark.mjs`: the app icon, the logo
 // files, the README banner and the disk image background. The results are committed, so building
 // the app never needs this. Run it only after changing the mark:
 //
@@ -77,27 +77,6 @@ ${type('dmgTitle', 330 - outlines.dmgTitle.width * 13, 92, 26, '#1E2321')}
   return `<path d="M252 ${206 + u * 16}C300 ${206 + u * 26} 338 ${206 - u * 20} 404 206"/>`
 }).join('')}</g><path d="M395 197L405 206L395 215" fill="none" stroke="#456F5C" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
 ${type('dmgNote', 330 - outlines.dmgNote.width * 6.5, 314, 13, '#525B56')}`)
-
-// The glyphs are one-colour vector PDFs on an 18 pt square, written by hand: a path and a fill.
-function glyph(live) {
-  const m = placed(9, 9, 14.5), n = (v) => +v.toFixed(3), up = (y) => n(18 - y)
-  const { x, y, w, h, r } = m.stem, k = r * 0.5523
-  const stem = `${n(x)} ${up(y + r)} m ${n(x)} ${up(y + r - k)} ${n(x + r - k)} ${up(y)} ${n(x + r)} ${up(y)} c ${n(x + r + k)} ${up(y)} ${n(x + w)} ${up(y + r - k)} ${n(x + w)} ${up(y + r)} c
-${n(x + w)} ${up(y + h - r)} l ${n(x + w)} ${up(y + h - r + k)} ${n(x + r + k)} ${up(y + h)} ${n(x + r)} ${up(y + h)} c ${n(x + r - k)} ${up(y + h)} ${n(x)} ${up(y + h - r + k)} ${n(x)} ${up(y + h - r)} c h f`
-  const points = m.bowl(live ? MARK.live : MARK.rest).slice(1, -1).split('L').map((p) => p.split(' ').map(Number))
-  const bowl = points.map(([px, py], i) => `${n(px)} ${up(py)} ${i ? 'l' : 'm'}`).join('\n') + ' h f'
-  const content = `0 g\n${stem}\n${bowl}\n`
-  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-                   '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 18 18] /Resources << >> /Contents 4 0 R >>',
-                   `<< /Length ${content.length} >>\nstream\n${content}endstream`]
-  let pdf = '%PDF-1.4\n'
-  const offsets = objects.map((body, i) => { const at = pdf.length; pdf += `${i + 1} 0 obj\n${body}\nendobj\n`; return at })
-  const start = pdf.length
-  return pdf + `xref\n0 5\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`
-}
-const assets = 'Dictator/Assets.xcassets'
-out(`${assets}/DictatorMenuBar.imageset/DictatorMenuBar.pdf`, glyph(false))
-out(`${assets}/DictatorMenuBarLive.imageset/DictatorMenuBarLive.pdf`, glyph(true))
 
 const box = (h, pad) => [MARK.width * h + pad * 2, h + pad * 2]
 for (const [name, ink, bowl] of [['light', '#1E2321', '#456F5C'], ['dark', '#F1F4F2', '#7FB39C']]) {

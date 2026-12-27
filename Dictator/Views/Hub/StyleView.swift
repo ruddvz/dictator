@@ -66,18 +66,16 @@ struct StyleView: View {
         ScrollView {
             PageColumn {
                 PageHeader(title: "Style",
-                           subtitle: "Choose how dictation is refined and tone is shaped. Everything runs on this Mac.")
+                           subtitle: "You do the talking. Choose how strictly it is edited, and how it sounds in each app.")
 
                 PageSection("Cleanup level",
-                            subtitle: "Controls how much speech polishing happens after you release the key.") {
+                            subtitle: "What happens to your words after you let go of the key.") {
+                    CleanupStage(level: currentCleanupLevel, hasAI: DictationSmartCleanup.isAvailable)
                     CardGrid(items: CleanupLevel.allCases) { level in
                         let unavailable = level == .polished && !DictationSmartCleanup.isAvailable
                         SelectableCard(title: level.rawValue, detail: level.detail,
                                        isSelected: currentCleanupLevel == level,
-                                       action: { setCleanupLevel(level) }) {
-                            VoiceSample(text: level.sampleAfter(hasAI: DictationSmartCleanup.isAvailable),
-                                        isSelected: currentCleanupLevel == level)
-                        }
+                                       action: { setCleanupLevel(level) })
                         // Polished needs Apple Intelligence or the local model; without either it can't be chosen.
                         .disabled(unavailable)
                         .opacity(unavailable ? Theme.disabledOpacity : 1)

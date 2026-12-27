@@ -47,7 +47,7 @@ struct MeetingNotesView: View {
     var body: some View {
         PageColumn(maxWidth: Theme.homeWidth) {
             PageHeader(title: "Meeting notes",
-                       subtitle: "Transcribe a meeting on this Mac, then draft a summary and action items.")
+                       subtitle: "You talk, Dictator takes the minutes. Transcript, summary and action items, on this Mac.")
 
             captureControls
 
@@ -74,7 +74,7 @@ struct MeetingNotesView: View {
 
             if hasNoNotesYet {
                 // One empty state, not one per column.
-                EmptyState(icon: .meetings, title: "Your notes stay here",
+                EmptyState(icon: .meetings, title: "No minutes taken yet",
                            message: "Start a meeting and its transcript, summary and action items land here.")
                     .padding(.top, Theme.sectionGap)
                 Spacer(minLength: 0)

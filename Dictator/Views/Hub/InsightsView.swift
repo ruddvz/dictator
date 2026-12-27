@@ -9,7 +9,7 @@ struct InsightsView: View {
     private var ledger: UsageLedger { model.usageLedger }
 
     private var subtitle: String {
-        let base = "Counted from finished dictations and kept by day, on this Mac."
+        let base = "Every word, on the record. Counted by day and kept on this Mac."
         guard ledger.totalDictations == 0 else { return base }
         return base + (model.savesDictationHistory
                        ? " Finish a dictation and your numbers start here."
@@ -65,10 +65,19 @@ struct InsightsView: View {
 
     private var wordsStage: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(wordsLabel)
-                .font(.hkCaption.weight(.medium))
-                .foregroundStyle(Theme.stageInk2)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .firstTextBaseline, spacing: Theme.s3) {
+                Text(wordsLabel)
+                    .font(.hkCaption.weight(.medium))
+                    .foregroundStyle(Theme.stageInk2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Text(SpeakerRank.current(words: ledger.totalWords).title)
+                    .font(.hkCardTitle)
+                    .tracking(-0.2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .help(SpeakerRank.progress(words: ledger.totalWords))
+            }
             Spacer(minLength: Theme.s6)
             CountingNumber(value: ledger.totalWords, delay: 0.15)
                 .font(.hkFigureHero)
@@ -80,6 +89,12 @@ struct InsightsView: View {
                 .foregroundStyle(Theme.stageInk2)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, Theme.s1)
+            if ledger.totalWords > 0 {
+                Text(SpeakerRank.progress(words: ledger.totalWords))
+                    .font(.hkCaption)
+                    .foregroundStyle(Theme.stageInk2)
+                    .padding(.top, Theme.s1)
+            }
         }
         .padding(Theme.cardPaddingL)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

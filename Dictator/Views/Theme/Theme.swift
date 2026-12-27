@@ -99,6 +99,7 @@ enum Theme {
     static let brandMark: CGFloat = 22       // the mark beside the wordmark
     static let iconColumn: CGFloat = 20      // fixed slot so labels beside icons line up
     static let iconTile: CGFloat = 32        // tinted square behind a notice glyph
+    static let emptyTile: CGFloat = 56       // the lifted tile an empty state's glyph sits on
 
     // MARK: Widths (W)
     static let pageWidth: CGFloat = 1040
@@ -666,7 +667,7 @@ struct StateIcon: View {
         Group {
             switch phase {
             case .idle:
-                Image("DictatorMenuBar").resizable().scaledToFit()
+                Image(nsImage: MenuBarIcon.image(.ready)).renderingMode(.template).resizable().scaledToFit()
             case .listening:
                 Image(systemName: "waveform")
                     .font(.system(size: 18, weight: .medium))
