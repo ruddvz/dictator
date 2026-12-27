@@ -7,6 +7,7 @@
 - Before starting: `git pull --ff-only`. Commit small, focused changes and push when done, so the other agent can pull them.
 - If another agent may be editing at the same time, use a git worktree on its own branch (`git worktree add ../Dictator-<task> -b <you>/<task>`) then merge it back into `main`, push, and delete the branch and worktree when done. Never use bare `git stash` (the stash list is shared).
 - Record what you finished and what's next in `PROGRESS.md`.
+- **Versions:** the version and its name live in `project.yml` and are changed only with `./Scripts/version.sh`. The build number is the number of commits; never type one. Add what people will notice to the top section of `CHANGELOG.md` in the same commit. Releases are made from `main` with `./Scripts/release.sh`, and only when the owner asks.
 
 ## Build, package, and test
 

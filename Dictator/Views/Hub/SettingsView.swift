@@ -632,7 +632,7 @@ private struct AboutSettings: View {
                     .tracking(-0.8)
                 Text(Wording.tagline)
                     .font(.hkQuote)
-                Text("Version \(version)")
+                Text(AppVersion.current.line)
                     .font(.hkCallout.monospacedDigit())
                     .foregroundStyle(Theme.stageInk2)
                     .textSelection(.enabled)
@@ -643,13 +643,6 @@ private struct AboutSettings: View {
         .padding(Theme.stagePadding)
         .stage { SilkView(pattern: .home) }
         .accessibilityElement(children: .combine)
-    }
-
-    private var version: String {
-        let info = Bundle.main.infoDictionary
-        let short = info?["CFBundleShortVersionString"] as? String ?? "–"
-        let build = info?["CFBundleVersion"] as? String ?? ""
-        return build.isEmpty ? short : "\(short) (\(build))"
     }
 
     private func open(_ name: String, _ fileExtension: String) {

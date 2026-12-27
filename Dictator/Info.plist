@@ -20,6 +20,10 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>DictatorCommit</key>
+	<string>$(DICTATOR_COMMIT)</string>
+	<key>DictatorReleaseName</key>
+	<string>$(DICTATOR_RELEASE_NAME)</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>NSAudioCaptureUsageDescription</key>

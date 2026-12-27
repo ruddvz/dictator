@@ -18,12 +18,19 @@ cleanup() {
   if [[ -n "$backup_dir" && -d "$backup_dir" ]]; then rm -rf "$backup_dir"; fi
 }
 trap cleanup EXIT
+# Every build says which one it is: the build number is the number of commits, and About shows the
+# commit too, with a "+" when it was built with changes that weren't committed.
+version_settings=()
+if build_number="$(git rev-list --count HEAD 2>/dev/null)" && commit="$(git rev-parse --short=7 HEAD 2>/dev/null)"; then
+  if [[ -n "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]]; then commit="$commit+"; fi
+  version_settings+=("CURRENT_PROJECT_VERSION=$build_number" "DICTATOR_COMMIT=$commit")
+fi
 # DICTATOR_SWIFT_FLAGS adds compile conditions for a developer build, e.g. "-D LIVE_TYPING_REHEARSAL".
 extra_build_settings=()
 if [[ -n "${DICTATOR_SWIFT_FLAGS:-}" ]]; then
   extra_build_settings+=("OTHER_SWIFT_FLAGS=\$(inherited) $DICTATOR_SWIFT_FLAGS")
 fi
-xcodebuild -quiet -project Dictator.xcodeproj -scheme Dictator -configuration Release -derivedDataPath "$derived_data" CODE_SIGNING_ALLOWED=NO build ${extra_build_settings[@]+"${extra_build_settings[@]}"}
+xcodebuild -quiet -project Dictator.xcodeproj -scheme Dictator -configuration Release -derivedDataPath "$derived_data" CODE_SIGNING_ALLOWED=NO build ${version_settings[@]+"${version_settings[@]}"} ${extra_build_settings[@]+"${extra_build_settings[@]}"}
 app_path="$derived_data/Build/Products/Release/Dictator.app"
 mkdir -p "$project_root/dist"
 stage_dir="$(mktemp -d "$project_root/dist/.Dictator-stage.XXXXXX")"
@@ -73,4 +80,6 @@ if [[ -n "$backup_path" ]]; then
 fi
 rmdir "$stage_dir"
 stage_dir=""
-echo "Built $project_root/dist/Dictator.app"
+plist="$project_root/dist/Dictator.app/Contents/Info.plist"
+read_plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$plist" 2>/dev/null || true; }
+echo "Built Dictator $(read_plist CFBundleShortVersionString) (build $(read_plist CFBundleVersion), $(read_plist DictatorCommit)) at $project_root/dist/Dictator.app"

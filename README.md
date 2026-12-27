@@ -1,18 +1,72 @@
 <div align="center">
   <img src="docs/assets/brand/banner.png" alt="Dictator. Hold fn and talk." width="880">
   <h1>Dictator</h1>
-  <p><strong>Hold <kbd>fn</kbd>. Speak. Your words appear in any Mac app.</strong><br>
-  A fast, private, open-source dictation app for macOS, and an alternative to Wispr Flow.<br>
+  <p><strong>Hold <kbd>fn</kbd>. Talk. Clean text lands wherever your cursor is.</strong><br>
+  Free, open-source dictation for macOS that never sends your voice anywhere.<br>
   <em>The only dictator that takes orders.</em></p>
   <p>
     <a href="https://github.com/ruddvz/dictator/releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/ruddvz/dictator?style=for-the-badge&label=Download&color=456F5C&labelColor=1B2722"></a>
     <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-D6ECE0?style=for-the-badge&labelColor=1B2722"></a>
     <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-D6ECE0?style=for-the-badge&labelColor=1B2722">
+    <a href="https://github.com/ruddvz/dictator/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/ruddvz/dictator?style=for-the-badge&label=Stars&color=D6ECE0&labelColor=1B2722"></a>
   </p>
-  <p><a href="#install">Install</a> · <a href="#using-dictator">Using it</a> · <a href="#features">Features</a> · <a href="#shortcuts">Shortcuts</a> · <a href="#privacy">Privacy</a> · <a href="#troubleshooting">Troubleshooting</a> · <a href="#contributing">Contributing</a></p>
+  <p><a href="#install">Install</a> · <a href="#a-look-around">A look around</a> · <a href="#how-it-compares">How it compares</a> · <a href="#shortcuts">Shortcuts</a> · <a href="#privacy">Privacy</a> · <a href="#troubleshooting">Help</a> · <a href="CHANGELOG.md">What's new</a></p>
+  <img src="docs/assets/dictation.webp" alt="Someone holds fn and says: um, we could, like, meet at four PM, no actually 5 PM. Dictator types: We could meet at 5 PM." width="880">
 </div>
 
-Dictator turns speech into clean text wherever your cursor is: Messages, Slack, your editor, a browser, a terminal. Hold the **fn (Globe)** key, talk, and let go. Recognition runs **on your Mac**, filler words are tidied up, and you choose whether text is typed straight into the field or shown for review first.
+You say it the way people talk, with the *um*, the *like* and the change of mind. Dictator types what you meant, in Messages, Slack, your editor, a browser or a terminal.
+
+- **Private by design.** Speech is recognised on your Mac. There is no account, no cloud, no analytics, and no server to trust.
+- **Free, all of it.** MIT licensed. No word limits, no subscription, no locked features.
+- **Yours to shape.** Your names and spellings, your tone in each app, your own rewrites, and four looks for the bar.
+- **More than dictation.** Meetings, recordings and rewrites in the same small app, on the same terms.
+
+If that sounds like the dictation app you wanted, a star helps other people find it.
+
+## A look around
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens/home-dark.jpg"><img src="docs/assets/screens/home-light.jpg" alt="Home: Hold fn and talk, with today's dictations and figures"></picture>
+
+**Home** is the record. Everything you said today, where it went, and a search for the rest.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens/insights-dark.jpg"><img src="docs/assets/screens/insights-light.jpg" alt="Insights: 12,480 words, and a year of dictation drawn as a waveform"></picture>
+
+**Insights** draws your year as one voice, a line for every day, and gives you a rank to live up to.
+
+<table>
+<tr>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens/style-dark.jpg"><img src="docs/assets/screens/style-light.jpg" alt="Style: a sentence with its slips struck out"></picture><br><b>Style.</b> See exactly what cleanup strikes, and set a tone for each kind of app.</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens/transforms-dark.jpg"><img src="docs/assets/screens/transforms-light.jpg" alt="Transforms: rough dictation beside the polished version"></picture><br><b>Transforms.</b> Polish it, shorten it, or turn it into a list. You see the result before anything changes.</td>
+</tr>
+<tr>
+<td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens/files-dark.jpg"><img src="docs/assets/screens/files-light.jpg" alt="Files: drop a recording"></picture><br><b>Files.</b> Drop a recording, get text, SRT or WebVTT.</td>
+<td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens/meetings-dark.jpg"><img src="docs/assets/screens/meetings-light.jpg" alt="Meeting notes: a recording in progress beside earlier minutes"></picture><br><b>Meeting notes.</b> Your microphone, the Mac's audio, or both. A summary and action items, and no bot in the call.</td>
+</tr>
+<tr>
+<td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens/vocabulary-dark.jpg"><img src="docs/assets/screens/vocabulary-light.jpg" alt="Vocabulary: names and terms in dictionary columns"></picture><br><b>Vocabulary.</b> Names, snippets and corrections. You have the final word.</td>
+<td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens/pill-styles-dark.jpg"><img src="docs/assets/screens/pill-styles-light.jpg" alt="Settings: four styles for the dictation bar"></picture><br><b>Four bars.</b> Silk, Contour, Dictated line and OG, in colour or black and white.</td>
+</tr>
+</table>
+
+<sub>These pictures are drawings of the 2.0 design, with sample text. Screenshots will replace them.</sub>
+
+## How it compares
+
+As of December 2026. The other two are good apps; pick the one that fits.
+
+| | Dictator | [TypeWhisper](https://github.com/TypeWhisper/typewhisper-mac) | [Wispr Flow](https://wisprflow.ai) |
+|---|---|---|---|
+| **Your voice is processed** | On your Mac, always | On your Mac, or in a cloud you set up | [In the cloud](https://docs.wisprflow.ai/privacy/overview) |
+| **Works offline** | Yes, once its model is downloaded | Yes, with a local engine | [No](https://wisprflow.ai/security) |
+| **Account** | None | Not needed; optional for Premium | Needed |
+| **Cost** | Free, every feature | Free, with paid Premium features | [Free plan with a weekly word limit, or a subscription](https://wisprflow.ai/pricing) |
+| **Source** | MIT | GPL v3 | Closed |
+| **Meetings** | Built in, no bot, stays on your Mac | Recorder; calendar automation is Premium | Notetaker, in the cloud |
+| **Speech engines** | Parakeet, Apple Speech, WhisperKit for files | Many, local and cloud | Its own |
+| **For developers** | The source | Plugins, command line, local HTTP API | [MCP server](https://docs.wisprflow.ai/articles/9551372685-connect-an-mcp-client-to-wispr-flow-remote-mcp-server), API on request |
+| **Install** | DMG (not notarized yet), or one script | DMG or Homebrew | DMG |
+
+**Choose Dictator** if you want one calm app that keeps everything on your Mac and costs nothing. **Choose TypeWhisper** if you want plugins, automation or a cloud engine. **Choose Wispr Flow** if you also dictate on a phone or on Windows and don't mind the cloud.
 
 ## Install
 
@@ -69,7 +123,8 @@ When a web or Electron app (Chrome, Slack, VS Code, Codex) doesn't accept direct
 - **Transforms.** Polish, make concise, professional tone, bullet points, action items, remove fillers, or write your own. Apple Intelligence options need macOS 26 or later and an available on-device model.
 - **Files.** Turn audio or video into text on this Mac with Parakeet, Apple Speech or a downloaded WhisperKit model. Export text, SRT or WebVTT (subtitle timing needs Apple Speech or WhisperKit).
 - **Meeting notes.** Transcribe your microphone, Mac audio, or both as a meeting happens; get a local summary and action items. Source audio is not saved. System-audio capture needs macOS 14.2 or later. Speaker identification is not included.
-- **Insights.** Words dictated, speed, streaks and time saved, all counted on your Mac.
+- **Search and undo.** ⌘F searches your dictations, transcripts, meetings, words and settings. Delete something by mistake and you can take it back; deletes that can't be undone ask first.
+- **Four dictation bars.** Pick one in Settings → Appearance, or right-click the bar.
 - **Silent Lab.** An experimental area for capturing mouthed words.
 
 ## Shortcuts
@@ -89,6 +144,8 @@ The dictation, editing and insertion keys can be changed in **Settings → Short
 | Hide or show the sidebar | **⌃⌘S** |
 | Go to a page, Home to Vocabulary | **⌘1** to **⌘7** |
 | Transcribe a file | **⌘O** |
+| Search the page | **⌘F** |
+| Run a transform, or transcribe the chosen file | **⌘↩** |
 | All shortcuts | **⌘/** |
 | Settings | **⌘,** |
 
@@ -113,6 +170,7 @@ The dictation, editing and insertion keys can be changed in **Settings → Short
 
 ## Known limits
 
+- Version 2.0 is a full redesign. Which build you have is in Settings → About; please include it when you report something.
 - Not notarized yet; a one-click install needs an Apple Developer ID.
 - Parakeet is English-only, and language is chosen manually.
 - Direct insertion has not been verified in every app. If a field misbehaves, please [open an issue](https://github.com/ruddvz/dictator/issues) with the app name and macOS version.
@@ -127,7 +185,9 @@ Issues and pull requests are welcome.
 
 Tests run locally; the GitHub workflow is manual-only.
 
-Work on `main` with small, focused commits, and record what you finished in [PROGRESS.md](PROGRESS.md). Agents and contributors should read [AGENTS.md](AGENTS.md) first: it explains the signing rule above and the text-insertion rules that must not be reverted. The [documentation index](docs/README.md) covers design, testing and research. Maintainers can build a shareable, unnotarized disk image with `./Scripts/make-dmg.sh`.
+Work on `main` with small, focused commits, and record what you finished in [PROGRESS.md](PROGRESS.md). Agents and contributors should read [AGENTS.md](AGENTS.md) first: it explains the signing rule above and the text-insertion rules that must not be reverted. The [documentation index](docs/README.md) covers design, testing and research.
+
+**Versions.** Dictator uses MAJOR.MINOR.PATCH, listed in the [changelog](CHANGELOG.md). `./Scripts/version.sh` shows or changes the version, `./Scripts/release.sh` tests, builds the disk image, tags it and uploads a draft release, and `./Scripts/readme-shots.sh` redraws the pictures above from the real app.
 
 ## License and credits
 

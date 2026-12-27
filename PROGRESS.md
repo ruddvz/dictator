@@ -1,5 +1,12 @@
 # Dictator progress
 
+## Completed: versions and README for 2.0 (2026-12-27)
+
+- Version 2.0.0 Silk. Every build now has its own number (the number of commits) and shows its commit in Settings → About; `install.sh` says which version replaces which. New: `CHANGELOG.md`, `Scripts/version.sh`, `Scripts/release.sh`, `AppVersion.swift`.
+- README rewritten: an animation of one dictation, a tour of every page, and a comparison with TypeWhisper and Wispr Flow. Its pictures are drawings of the design until `Scripts/readme-shots.sh` is run on a Mac.
+- Checks: `version.sh` and the refusals in `release.sh` were tried on Linux. NOT run: `package-app.sh`, `install.sh`, `readme-shots.sh` and a full release, which need macOS.
+- Next: `docs/CHECK_ON_MAC.md`, then merge, then release. The last two are the owner's call.
+
 ## Completed: one window, one stage, one sheet (2026-12-27)
 
 - The whole window is now the stage, with one silk across the top that answers your voice on every page. What you said is written on one sheet of paper laid over it. Rules: `docs/DESIGN_SYSTEM.md` › The idea and The bands. Frame: `HubFrame.swift`.
