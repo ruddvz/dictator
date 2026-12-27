@@ -103,11 +103,6 @@ final class DictatorAppDelegate: NSObject, NSApplicationDelegate {
         guard !AppDataDirectory.isRunningTests else { return }
         model.start()
         observeHubWindows()
-        NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification,
-                                               object: nil, queue: .main) { note in
-            guard let menu = note.object as? NSMenu else { return }
-            MainActor.assumeIsolated { MenuCard.keepVisible(in: menu) }
-        }
         pill.attach(to: model)
         silentHUD.attach(to: model)
         model.enableLaunchAtLoginOnFirstRun()
@@ -366,7 +361,8 @@ private struct DictatorMenu: View {
             NSApp.activate(ignoringOtherApps: true)
         } label: {
             if let image = MenuCard.image(content) {
-                Image(nsImage: image)
+                // Inside text, as macOS 27 hides a menu item's image and the card was blank.
+                Text(Image(nsImage: image))
             } else {
                 Text("\(content.title) \(content.detail)")
             }

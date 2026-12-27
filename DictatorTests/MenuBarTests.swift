@@ -50,20 +50,22 @@ final class MenuBarTests: XCTestCase {
         XCTAssertEqual(image.size.height, MenuCard.size.height, accuracy: 0.5)
     }
 
-    #if compiler(>=6.4)
-    /// macOS 27 hides menu item pictures by default, which left the card blank.
+    /// macOS 27 hides menu item images, which left the card blank: the item must have room for it.
     @MainActor
-    func testTheCardAsksToStayVisibleAndOtherPicturesAreLeftAlone() throws {
-        guard #available(macOS 27.0, *) else { throw XCTSkip("Menus hide pictures from macOS 27") }
-        let menu = NSMenu()
-        let card = NSMenuItem()
-        card.image = NSImage(size: MenuCard.size)
-        let other = NSMenuItem()
-        other.image = NSImage(size: NSSize(width: 16, height: 16))
-        menu.items = [card, other]
-        MenuCard.keepVisible(in: menu)
-        XCTAssertEqual(card.preferredImageVisibility, .visible)
-        XCTAssertEqual(other.preferredImageVisibility, .automatic)
+    func testTheCardTakesItsFullHeightInTheRealMenu() throws {
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        let menus = NSApp.windows
+            .filter { $0.responds(to: NSSelectorFromString("statusItem")) }
+            .compactMap { ($0.value(forKey: "statusItem") as? NSStatusItem)?.menu }
+        guard let menu = menus.first else { throw XCTSkip("No menu bar here") }
+        menu.delegate?.menuNeedsUpdate?(menu)
+        let card = try XCTUnwrap(menu.items.first)
+        // Measured on its own, then put back.
+        menu.removeItem(card)
+        let alone = NSMenu()
+        alone.addItem(card)
+        XCTAssertGreaterThanOrEqual(alone.size.height, MenuCard.size.height)
+        alone.removeItem(card)
+        menu.insertItem(card, at: 0)
     }
-    #endif
 }

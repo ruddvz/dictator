@@ -23,7 +23,7 @@ The codes follow the dimensional-drawing convention (S spacing, R radius, H/I si
 | `bandShort` | 168 | Style, Transforms, Vocabulary, Settings, Meeting notes at rest |
 | `bandRecording` | 232 | Meeting notes while recording |
 | `bandInsights` | 300 | Insights |
-| `bandHome` | 322 | Home |
+| `bandHome` | 304 | Home |
 | `bandFiles` | 330 | Files |
 
 A page is `HubPage(.style) { header on the stage } content: { words on the sheet }`. The header is `StageHeader` (title, one plain subtitle of two lines at most, actions at the right) unless the page has a figure or a line of its own. The content is `SheetScroll`, or a rail (`railWidth` 270) and a `SheetScroll` with a `ColumnRule` between them and `fillsWidth: true`. The first run uses the same frame, small.
