@@ -281,9 +281,12 @@ final class AppModel {
     var showsIdleBar = UserDefaults.standard.object(forKey: "showIdleBar") as? Bool ?? false {
         didSet { UserDefaults.standard.set(showsIdleBar, forKey: "showIdleBar") }
     }
-    /// Which of the four looks the dictation bar has.
+    /// Which of the four looks the dictation bar has, and whether it keeps its colours.
     var pillStyle = PillStyle.stored() {
         didSet { UserDefaults.standard.set(pillStyle.rawValue, forKey: PillStyle.storageKey) }
+    }
+    var pillIsBlackAndWhite = PillStyle.storedBlackAndWhite() {
+        didSet { UserDefaults.standard.set(pillIsBlackAndWhite, forKey: PillStyle.blackAndWhiteKey) }
     }
     @ObservationIgnored private var isApplyingTemporaryPillHide = false
     @ObservationIgnored private var pillUnhideTask: Task<Void, Never>?

@@ -191,6 +191,10 @@ enum Theme {
     static let monoLow = fixed(0x050505)
     static let monoGlow = fixed(0x9A9A9A)
     static let monoInk = fixed(0xFFFFFF)
+    static let monoKey = fixed(0x333333)
+    static let monoKeyEdge = fixed(0x5C5C5C)
+    // OG, the first pill: one flat colour.
+    static let ogFill = fixed(0x121614)
     /// The pill's cards and hints: a piece of the stage, floating over other apps.
     static let pillFill = LinearGradient(colors: [stageMid, stageLow], startPoint: .top, endPoint: .bottom)
     static let pillEdge = LinearGradient(colors: [stageInk.opacity(0.24), stageInk.opacity(0.09)],

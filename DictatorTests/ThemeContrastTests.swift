@@ -40,10 +40,14 @@ final class ThemeContrastTests: XCTestCase {
     func testPillTextMeetsWCAGAAAtTheBrightEndOfItsFill() throws {
         for (name, color) in [("ink", Theme.ink), ("ink2", Theme.ink2), ("ink3", Theme.ink3),
                               ("signal", Theme.signal), ("danger", Theme.danger)] {
-            for fill in [Theme.stageMid, Theme.monoHigh] {
+            for fill in [Theme.stageMid, Theme.monoHigh, Theme.ogFill] {
                 let ratio = try contrast(color, fill, in: .darkAqua)
                 XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(name) on the pill")
             }
+        }
+        for (name, ink, fill) in [("✓", Theme.monoLow, Theme.monoInk), ("OG's ✓", Theme.ogFill, Theme.signal),
+                                  ("key", Theme.ink, Theme.monoKey)] {
+            XCTAssertGreaterThanOrEqual(try contrast(ink, fill, in: .darkAqua), 4.5, name)
         }
     }
 

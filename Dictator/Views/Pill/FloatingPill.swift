@@ -512,13 +512,13 @@ struct FloatingPillView: View {
             // in place instead of sliding left when Meeting notes appears on its right.
             if isHover {
                 Color.clear
-                    .frame(width: Metrics.height, height: Metrics.height)
+                    .frame(width: sizes.height, height: sizes.height)
                     .allowsHitTesting(false)
             }
             bar
             if isHover {
                 PillIconButton(systemImage: "person.2.fill", help: "Record a meeting", quiet: true,
-                               glyphSize: 12, size: Metrics.height,
+                               glyphSize: sizes.meetingGlyph, size: sizes.height,
                                onHover: { hoveredControl = $0 ? .notes : nil }) {
                     model.toggleMeetingFromPill()
                 }
@@ -563,29 +563,31 @@ struct FloatingPillView: View {
         return previewPhase != nil || (cardState == .hidden && !model.transcriber.text.isEmpty)
     }
 
-    private var palette: PillPalette { model.pillStyle.palette }
+    private var palette: PillPalette { model.pillStyle.palette(blackAndWhite: model.pillIsBlackAndWhite) }
+    private var sizes: PillSizes { model.pillStyle.sizes }
+    private var isOG: Bool { model.pillStyle == .og }
 
     private var pillTargetSize: CGSize {
         switch phase {
         case .idle, .error:
-            return Metrics.idle
+            return sizes.idle
         case .hover:
-            return Metrics.hover
+            return sizes.hover
         case .preparing, .listening, .finishing:
             let base = showsWords ? (showsControls ? Metrics.lineWidth : Metrics.lineOnlyWidth)
-                : showsControls ? Metrics.recorderWidth : Metrics.meterOnlyWidth
+                : showsControls ? sizes.recorderWidth : sizes.meterOnlyWidth
             let timer = showsTimer ? Metrics.timerWidth + Metrics.gap : 0
-            return CGSize(width: base + timer, height: Self.height)
+            return CGSize(width: base + timer, height: sizes.height)
         case .done:
-            return CGSize(width: doneWidth, height: Self.height)
+            return CGSize(width: doneWidth, height: sizes.height)
         case .meetingStarting:
-            return CGSize(width: Metrics.meetingStartingWidth, height: Self.height)
+            return CGSize(width: sizes.meetingStartingWidth, height: sizes.height)
         case .meeting:
             // The clock has a fixed slot, wider past an hour, so the capsule never jumps mid-meeting.
             let clock = meetingClockWidth
-            return CGSize(width: Metrics.meetingStartingWidth + clock + Metrics.gap, height: Self.height)
+            return CGSize(width: sizes.meetingStartingWidth + clock + Metrics.gap, height: sizes.height)
         case .meetingSaving:
-            return CGSize(width: Metrics.meetingSavingWidth, height: Self.height)
+            return CGSize(width: sizes.meetingSavingWidth, height: sizes.height)
         }
     }
 
@@ -596,16 +598,9 @@ struct FloatingPillView: View {
             .frame(width: pillTargetSize.width, height: pillTargetSize.height)
             // The capsule grows around its contents; clipping reveals them instead of letting them spill.
             .clipShape(Capsule())
-            // Behind the controls, one stage for every state. It draws its own light past the capsule,
+            // Behind the controls, one body for every state. It draws its own light past the capsule,
             // so it sits outside the clip.
-            .background { stage }
-            // A faint shadow at rest lifts the bar off light desktops; its rim does it on dark ones.
-            .background {
-                Capsule()
-                    .inset(by: model.pillStyle == .contour ? PillStage.contourInset(height: pillTargetSize.height) : 0)
-                    .fill(palette.low.opacity(isResting ? 0.5 : 1))
-                    .shadow(color: .black.opacity(isResting ? 0.2 : 0.36), radius: isResting ? 3 : 8, y: isResting ? 1 : 2)
-            }
+            .background { capsuleBody }
             .scaleEffect(isHover && hoveredControl == .dictate ? 1.05 : 1)
             .animation(.spring(response: 0.28, dampingFraction: 0.7), value: hoveredControl)
             .animation(.spring(response: 0.35, dampingFraction: 0.76), value: pillTargetSize)
@@ -621,6 +616,22 @@ struct FloatingPillView: View {
             .gesture(DragGesture(minimumDistance: 10) // a slightly shaky click should not move it
                 .onChanged { _ in onDrag(false) }
                 .onEnded { _ in onDrag(true) })
+    }
+
+    @ViewBuilder
+    private var capsuleBody: some View {
+        if isOG {
+            OriginalPill.Shell(isResting: isResting)
+        } else {
+            stage
+                // A faint shadow at rest lifts the bar off light desktops; its rim does it on dark ones.
+                .background {
+                    Capsule()
+                        .inset(by: model.pillStyle == .contour ? PillStage.contourInset(height: pillTargetSize.height) : 0)
+                        .fill(palette.low.opacity(isResting ? 0.5 : 1))
+                        .shadow(color: .black.opacity(isResting ? 0.2 : 0.36), radius: isResting ? 3 : 8, y: isResting ? 1 : 2)
+                }
+        }
     }
 
     private func press() {
@@ -640,7 +651,7 @@ struct FloatingPillView: View {
     private var content: some View {
         switch phase {
         case .idle, .hover, .error:
-            Color.clear // the stage behind says it all
+            if isOG { originalRest } else { Color.clear } // elsewhere the stage behind says it all
         case .preparing, .listening, .finishing:
             recorder
         case .meetingStarting, .meeting, .meetingSaving:
@@ -649,10 +660,45 @@ struct FloatingPillView: View {
             // Only shown when the words went in: the card above is the feedback otherwise.
             TypedConfirmation(verb: model.insertion.lastDeliveryVerified ? "Typed" : "Pasted",
                               appName: doneAppName, icon: doneIcon,
-                              settled: previewPhase != nil)
-                .frame(height: Self.height)
+                              settled: previewPhase != nil, sideMargin: sizes.doneMargin)
+                .frame(height: sizes.height)
                 .transition(.opacity.combined(with: .scale(scale: 0.92)))
         }
+    }
+
+    /// OG at rest: a small sage line, and a microphone once the pointer is on it.
+    @ViewBuilder
+    private var originalRest: some View {
+        if phase == .hover {
+            // The mic grows in once the capsule has mostly opened, so nothing is drawn squashed.
+            Image(systemName: "mic.fill")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(palette.accent)
+                .transition(.asymmetric(
+                    insertion: .scale(scale: 0.5).combined(with: .opacity)
+                        .animation(.spring(response: 0.3, dampingFraction: 0.7)),
+                    removal: .opacity.animation(.easeOut(duration: 0.08))))
+                .accessibilityHidden(true) // the pill carries the label
+        } else {
+            Capsule().fill(palette.accent.opacity(0.6))
+                .frame(width: OriginalPill.restingLine.width, height: OriginalPill.restingLine.height)
+                .transition(.opacity.animation(.easeOut(duration: 0.15)))
+        }
+    }
+
+    /// OG's voice: the ribbon alone, in its own slot between the controls.
+    private var originalRibbon: some View {
+        let mode = stageMode
+        return Group {
+            if isMeetingPhase {
+                MeetingLevel(meeting: model.meetingNotes) {
+                    BreathRibbon(level: phase == .meeting ? $0 : 0, mode: mode, tint: Theme.ink)
+                }
+            } else {
+                LiveLevel(model.audio) { BreathRibbon(level: $0, mode: mode, tint: Theme.ink) }
+            }
+        }
+        .frame(width: OriginalPill.ribbon.width, height: OriginalPill.ribbon.height)
     }
 
     /// App names are cut to fit the pill; Dictator itself is never named.
@@ -667,7 +713,7 @@ struct FloatingPillView: View {
 
     /// The app's own icon, by its full name: the shown one may be cut short.
     private var doneIcon: NSImage? {
-        guard doneAppName != nil else { return nil }
+        guard doneAppName != nil, !isOG else { return nil } // OG names the app in words alone
         return AppIconLookup.icon(named: model.typedIntoAppName?.trimmingCharacters(in: .whitespaces) ?? "Notes")
     }
 
@@ -678,34 +724,25 @@ struct FloatingPillView: View {
                                             appName: doneAppName, hasIcon: doneIcon != nil)
         let text = words.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.reduce(0, +)
         let icon = doneIcon == nil ? 0 : TypedConfirmation.iconSize + 2 * Theme.s1
-        return ceil(2 * TypedConfirmation.margin + 14 + 6 + text + icon) + 2
+        return ceil(2 * sizes.doneMargin + 14 + 6 + text + icon) + 2
     }
 
     /// The pill's geometry, on a 4 pt grid. Controls sit concentric inside the capsule: a 24 pt
     /// circle in a 36 pt capsule leaves the same 6 pt on every side, so the curves run parallel.
     enum Metrics {
-        static let height: CGFloat = 36
-        static let control: CGFloat = 24
-        static let inset: CGFloat = (height - control) / 2
-        static let gap: CGFloat = 8
-        static let idle = CGSize(width: 52, height: 16)
-        static let hover = CGSize(width: 84, height: height)
-        /// × · cursor and silk · ✓, and the voice alone while the shortcut is held.
-        static let recorderWidth: CGFloat = 152
-        static let meterOnlyWidth: CGFloat = 104
+        static let height = PillSizes.stage.height
+        static let control = PillSizes.stage.control
+        static let inset = PillSizes.stage.inset
+        static let gap = PillSizes.gap
         /// The cursor's place: where the tick will land when the words are typed, and beside ×.
         static let cursor: CGFloat = 20
         static let cursorBesideCancel: CGFloat = inset + control + 6
-        static let meetingSilk: CGFloat = 80
+        static let meetingSilk = PillSizes.stage.meetingVoice
         /// Dictated line, with and without × and ✓, and the silk after its cursor.
         static let lineWidth: CGFloat = 260
         static let lineOnlyWidth: CGFloat = 214
         static let lineSilk: CGFloat = 36
         static let timerWidth: CGFloat = 30
-        /// Meeting glyph · silk · ×, and glyph · silk while the meeting saves. Recording adds
-        /// the clock's slot before ■.
-        static let meetingStartingWidth = inset + control + gap + meetingSilk + gap + control + inset
-        static let meetingSavingWidth = inset + control + gap + meetingSilk + Theme.s3
         static let meetingClockWidth: CGFloat = 34
         static let meetingLongClockWidth: CGFloat = 48
     }
@@ -713,7 +750,6 @@ struct FloatingPillView: View {
     private var meetingClockWidth: CGFloat {
         model.meetingNotes.activeDuration >= 3600 ? Metrics.meetingLongClockWidth : Metrics.meetingClockWidth
     }
-    private static let height = Metrics.height
 
     /// The pill's body and voice. At rest it reads nothing and has no clock.
     @ViewBuilder
@@ -763,7 +799,7 @@ struct FloatingPillView: View {
             if showsControls {
                 PillIconButton(systemImage: "xmark",
                                help: phase == .preparing ? "Cancel before the microphone starts" : "Cancel without typing",
-                               quiet: true, glyphSize: 10, size: Metrics.control,
+                               quiet: !isOG, solid: isOG, glyphSize: sizes.cancelGlyph, size: sizes.control,
                                onHover: { hoveredControl = $0 ? .cancel : nil }) {
                     model.cancelDictation(offersUndo: true)
                 }
@@ -774,13 +810,15 @@ struct FloatingPillView: View {
                 DictatedLine(text: previewPhase == nil ? model.transcriber.text : "Move the review to Thursday")
                     .padding(.trailing, Metrics.lineSilk + DictatedLine.gap)
                     .transition(.opacity)
+            } else if isOG {
+                originalRibbon
             } else {
                 Spacer(minLength: 0)
             }
             if showsTimer { elapsed }
             if showsControls {
                 PillIconButton(systemImage: "checkmark", help: "Finish and type it", prominent: true,
-                               disabled: phase == .preparing, size: Metrics.control,
+                               disabled: phase == .preparing, size: sizes.control,
                                onHover: { hoveredControl = $0 ? .finish : nil }) {
                     Task { await model.toggleDictation() }
                 }
@@ -788,8 +826,8 @@ struct FloatingPillView: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.6)))
             }
         }
-        .padding(.horizontal, showsControls ? Metrics.inset : Theme.s3)
-        .frame(height: Self.height)
+        .padding(.horizontal, showsControls ? sizes.inset : Theme.s3)
+        .frame(height: sizes.height)
         .transition(.opacity.combined(with: .scale(scale: 0.9)))
     }
 
@@ -800,30 +838,31 @@ struct FloatingPillView: View {
         let meeting = model.meetingNotes
         return HStack(spacing: Metrics.gap) {
             Image(systemName: "person.2.fill")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: isOG ? 10 : 12, weight: .semibold))
                 .foregroundStyle(palette.accent)
-                .frame(width: Metrics.control, height: Metrics.control)
-            Spacer(minLength: 0)
+                .frame(width: sizes.control, height: sizes.control)
+            if isOG { originalRibbon } else { Spacer(minLength: 0) }
             if phase == .meeting {
                 MeetingClock(startedAt: meeting.activeMeetingStartedAt)
                     .frame(width: meetingClockWidth)
                 PillIconButton(systemImage: "stop.fill", help: "Stop and save the meeting", prominent: true,
-                               size: Metrics.control,
+                               size: sizes.control,
                                onHover: { hoveredControl = $0 ? .stopMeeting : nil }) {
                     meeting.stop()
                 }
                 .transition(.opacity.combined(with: .scale(scale: 0.6)))
             } else if phase == .meetingStarting {
-                PillIconButton(systemImage: "xmark", help: "Cancel the meeting", quiet: true, glyphSize: 10, size: Metrics.control,
+                PillIconButton(systemImage: "xmark", help: "Cancel the meeting", quiet: !isOG, solid: isOG,
+                               glyphSize: sizes.cancelGlyph, size: sizes.control,
                                onHover: { hoveredControl = $0 ? .cancelMeeting : nil }) {
                     meeting.cancelStarting()
                 }
                 .transition(.opacity.combined(with: .scale(scale: 0.6)))
             }
         }
-        .padding(.leading, Metrics.inset)
-        .padding(.trailing, phase == .meetingSaving ? 12 : Metrics.inset)
-        .frame(height: Self.height)
+        .padding(.leading, sizes.inset)
+        .padding(.trailing, phase == .meetingSaving ? 12 : sizes.inset)
+        .frame(height: sizes.height)
         .contentShape(Capsule())
         .onHover { inside in
             guard phase == .meeting else { return }
@@ -1145,6 +1184,7 @@ struct FloatingPillView: View {
         Picker("Style", selection: Binding(get: { model.pillStyle }, set: { model.pillStyle = $0 })) {
             ForEach(PillStyle.allCases) { Text($0.title).tag($0) }
         }
+        Toggle("Black and White", isOn: Binding(get: { model.pillIsBlackAndWhite }, set: { model.pillIsBlackAndWhite = $0 }))
         Button("Hide for 1 Hour") { model.hideFloatingPill(for: 3600) }
         Button("Hide Dictation Bar") { model.showsFloatingPill = false }
     }
@@ -1237,8 +1277,9 @@ private struct PillHint: View {
     }
 }
 
-/// A shortcut as one small key ("fn", "esc", "⌥⇧D"), in the sage keycap colours.
+/// A shortcut as one small key ("fn", "esc", "⌥⇧D").
 private struct PillKey: View {
+    @Environment(\.pillPalette) private var palette
     var label: String
 
     var body: some View {
@@ -1247,15 +1288,15 @@ private struct PillKey: View {
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, Theme.s1)
             .frame(minWidth: 16, minHeight: 16)
-            .background(RoundedRectangle(cornerRadius: Theme.r4, style: .continuous).fill(Theme.keycap))
-            .overlay(RoundedRectangle(cornerRadius: Theme.r4, style: .continuous).strokeBorder(Theme.keycapEdge, lineWidth: 0.5))
+            .background(RoundedRectangle(cornerRadius: Theme.r4, style: .continuous).fill(palette.key))
+            .overlay(RoundedRectangle(cornerRadius: Theme.r4, style: .continuous).strokeBorder(palette.keyEdge, lineWidth: 0.5))
             .accessibilityLabel("Shortcut \(label)")
     }
 }
 
 /// Small round control inside the pill. Its own hit area, so it does not toggle dictation.
 /// Prominent controls are filled cream, like the button on a stage (the one primary action), so
-/// the sage on the pill is always the voice; with a title it becomes a
+/// the sage on the pill is always the voice (OG's are sage, as they were); with a title it becomes a
 /// short capsule in the same style, for recovery actions.
 private struct PillIconButton: View {
     @Environment(\.pillPalette) private var palette
@@ -1266,6 +1307,8 @@ private struct PillIconButton: View {
     var prominent = false
     /// No fill until hovered, for a control that shouldn't compete with the pill's main action.
     var quiet = false
+    /// A filled grey circle, OG's ×.
+    var solid = false
     /// Drawn neutral, not as a faded accent, while it can't be pressed yet.
     var disabled = false
     /// Glyph point size; by default about half the circle, so × and ✓ read at the same weight.
@@ -1288,14 +1331,14 @@ private struct PillIconButton: View {
                 }
             }
             .foregroundStyle(disabled ? tint.opacity(0.3)
-                             : prominent ? Theme.creamInk : tint.opacity(hovering ? 0.95 : 0.7))
+                             : prominent ? palette.buttonInk : tint.opacity(hovering || solid ? 0.95 : 0.7))
             .frame(minWidth: title == nil ? size : 24, minHeight: title == nil ? size : 24)
             .padding(.horizontal, title == nil ? 0 : 9)
-            .background(Capsule().fill(LinearGradient(colors: [palette.bright, hovering ? palette.bright : palette.brightLow],
+            .background(Capsule().fill(LinearGradient(colors: hovering ? palette.buttonHover : palette.button,
                                                       startPoint: .top, endPoint: .bottom))
                 .opacity(prominent && !disabled ? 1 : 0))
             .background(Capsule().fill(disabled ? tint.opacity(0.1)
-                                       : tint.opacity(hovering ? 0.16 : quiet ? 0 : 0.1)))
+                                       : tint.opacity(hovering ? (solid ? 0.3 : 0.16) : quiet ? 0 : solid ? 0.2 : 0.1)))
             .animation(Theme.snappy, value: hovering)
             .contentShape(Capsule())
         }
@@ -1386,6 +1429,7 @@ struct TypedConfirmation: View {
     /// The app's icon, set into the sentence before its name.
     var icon: NSImage?
     var settled = false
+    var sideMargin = TypedConfirmation.margin
     @State private var tick: StateIcon.Phase = .working
     @State private var showsText = false
     @State private var tickScale: CGFloat = 0.8
@@ -1414,6 +1458,7 @@ struct TypedConfirmation: View {
                 if let icon, words.count > 1 {
                     Image(nsImage: icon).resizable().scaledToFit()
                         .frame(width: Self.iconSize, height: Self.iconSize)
+                        .grayscale(palette.isBlackAndWhite ? 1 : 0)
                     Text(words[1])
                 }
             }
@@ -1424,7 +1469,7 @@ struct TypedConfirmation: View {
             .opacity(settled || showsText ? 1 : 0)
             .offset(x: settled || showsText ? 0 : -4)
         }
-        .padding(.horizontal, Self.margin)
+        .padding(.horizontal, sideMargin)
         .onAppear {
             guard !reduceMotion else { tick = .done; showsText = true; tickScale = 1; return }
             tick = .done

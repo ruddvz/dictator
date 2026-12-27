@@ -161,7 +161,9 @@ Each color has a light and dark value (`Theme.dynamic`). Light is the default; S
 | `creamHigh` / `creamLow` / `creamInk` / `creamEdge` | #FBFDFB / #E1EAE5 / #1B2722 / #8FAA9C | same | the button and the raised keys on a stage |
 | `pillFill` / `pillEdge` | `stageMid` → `stageLow` / `stageInk` 24 % → 9 % | same | the pill's hints and cards: a piece of the stage over other apps |
 | `pillHigh` / `pillLow` | #24362E / #101714 | same | the pill's own body, a shade livelier than its cards |
-| `monoHigh` / `monoLow` / `monoGlow` / `monoInk` | #1C1C1C / #050505 / #9A9A9A / #FFFFFF | same | the black and white pill |
+| `monoHigh` / `monoLow` / `monoGlow` / `monoInk` | #1C1C1C / #050505 / #9A9A9A / #FFFFFF | same | the black and white pill, in every style |
+| `monoKey` / `monoKeyEdge` | #333333 / #5C5C5C | same | keys in its hints |
+| `ogFill` | #121614 | same | OG's body and cards |
 | `silkPale` | #D6ECE0 | same | the brightest silk threads |
 | `washGlow` | #7FB39C at 26 % | at 14 % | the light behind a page title |
 | `heroBase` | #18201C | #0E1311 | the floating pill |
@@ -240,7 +242,8 @@ New York (`Font.display`, the system serif) at a regular weight for titles and f
   - **Meeting:** the meeting glyph, silk that gathers to a point before the clock, and a cream ■.
   - **Reduce Motion:** nothing travels, blinks or beats; the voice still opens the silk.
   - **Around it:** the timer joins after 30 s. Hovering a control shows a `PillHint` at once ("Cancel · esc"). Right-click opens the microphone, sounds and hide menu. Drag slides the pill along the bottom edge. Cancel offers Undo for 5 s. Errors stay until handled.
-  - **Four styles (`PillStyle`), one behaviour.** Chosen in Settings › Appearance or from the pill's right-click menu; places, buttons, hints and timing are the same in all of them. **Silk** is the default, described above. **Contour:** the capsule's long sides swell in one smooth curve that leans from side to side, and its ends stay calm so the buttons keep their margin. **Dictated line:** the last words heard, in the serif, ending at the cursor (260 pt wide, 214 while the key is held). It opens with the first word. It looks like Silk until then, during a meeting, or if Speech Recognition isn't allowed, because the live words come from Apple Speech even when Parakeet writes the final text. **Black and white:** Silk in `monoHigh` → `monoLow` with white threads, no glow, and white for `signal` on the pill's cards; errors stay red.
+  - **Four styles (`PillStyle`), one behaviour.** Chosen in Settings › Appearance or from the pill's right-click menu; buttons, hints and timing are the same in all of them. **Silk** is the default, described above. **Contour:** the capsule's long sides swell in one smooth curve that leans from side to side, and its ends stay calm so the buttons keep their margin. **Dictated line:** the last words heard, in the serif, ending at the cursor (260 pt wide, 214 while the key is held). It opens with the first word. It looks like Silk until then, during a meeting, or if Speech Recognition isn't allowed, because the live words come from Apple Speech even when Parakeet writes the final text. **OG:** the first pill, kept as it was: 28 pt high, flat `ogFill`, the `BreathRibbon` between a grey × and a sage ✓, a sage line at rest. Its sizes are `PillSizes.og`; leave them alone.
+  - **Black and white** is a switch beside the styles, and works with every one. White takes the place of sage and cream, nothing glows, and the app icon in "Typed into" loses its colour. Errors stay red.
   - **Colours come from `PillPalette`** (`\.pillPalette`), never from `Theme.signal` or `pillFill` directly, so a style reaches every hint and card.
   - **Transcript card:** only when there is no text box to type into, or typing failed.
 - **Logo:** a D made of a text cursor and a voice. The stem is the cursor, where the words land; the bowl is a band of silk leaving it. Never redraw it by hand, tilt it, or put it in a circle.

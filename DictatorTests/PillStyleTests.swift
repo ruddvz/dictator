@@ -18,6 +18,44 @@ final class PillStyleTests: XCTestCase {
         }
         defaults.set("a style from a later version", forKey: PillStyle.storageKey)
         XCTAssertEqual(PillStyle.stored(in: defaults), .silk)
+        XCTAssertFalse(PillStyle.storedBlackAndWhite(in: defaults))
+    }
+
+    /// "Black and white" was saved as a style for one build. It stays black and white, as Silk, and
+    /// a style chosen afterwards keeps it.
+    func testTheOldBlackAndWhiteStyleCarriesOver() throws {
+        let name = "PillStyleTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set("mono", forKey: PillStyle.storageKey)
+        XCTAssertEqual(PillStyle.stored(in: defaults), .silk)
+        XCTAssertTrue(PillStyle.storedBlackAndWhite(in: defaults))
+        defaults.set(PillStyle.og.rawValue, forKey: PillStyle.storageKey)
+        XCTAssertEqual(PillStyle.stored(in: defaults), .og)
+        XCTAssertTrue(PillStyle.storedBlackAndWhite(in: defaults))
+    }
+
+    func testEveryStyleHasABlackAndWhiteVersion() {
+        for style in PillStyle.allCases {
+            XCTAssertFalse(style.palette(blackAndWhite: false).isBlackAndWhite)
+            XCTAssertTrue(style.palette(blackAndWhite: true).isBlackAndWhite)
+            XCTAssertFalse(style.palette(blackAndWhite: true).glows)
+        }
+    }
+
+    // MARK: OG
+
+    /// The first pill's own sizes, so later changes to the others never reach it.
+    func testOGKeepsItsSizes() {
+        let og = PillStyle.og.sizes
+        XCTAssertEqual(og.height, 28)
+        XCTAssertEqual(og.inset, 4)
+        XCTAssertEqual(og.idle, CGSize(width: 44, height: 14))
+        XCTAssertEqual(og.hover, CGSize(width: 60, height: 28))
+        XCTAssertEqual(og.recorderWidth, 122)
+        XCTAssertEqual(og.meterOnlyWidth, 82)
+        XCTAssertEqual(og.meetingStartingWidth, 122)
+        XCTAssertEqual(PillStyle.silk.sizes.meetingStartingWidth, 156)
     }
 
     // MARK: Dictated line

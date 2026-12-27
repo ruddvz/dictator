@@ -370,7 +370,14 @@ private struct AppearanceSettings: View {
             }
         }
         PageSection("Dictation bar style", subtitle: "How your voice looks while you talk. Point at one to see it move.") {
-            PillStylePicker(selection: $model.pillStyle)
+            HStack(spacing: Theme.controlGap) {
+                Text("Black and white")
+                    .font(.hkCallout)
+                    .foregroundStyle(Theme.ink)
+                RowToggle(isOn: $model.pillIsBlackAndWhite, label: "Black and white dictation bar")
+            }
+        } content: {
+            PillStylePicker(selection: $model.pillStyle, blackAndWhite: model.pillIsBlackAndWhite)
         }
     }
 }

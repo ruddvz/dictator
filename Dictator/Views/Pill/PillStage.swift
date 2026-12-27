@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The pill itself, in one of four styles (`PillStyle`). This is Silk; the others vary it: a small stage, and Dictator's logo alive on it. A text cursor stands at the
-/// left and three folds of silk leave it, filling the capsule and running off its far edge. The
+/// The pill itself in Silk, which Contour and Dictated line vary (`PillStyle`; OG has its own body).
+/// A small stage, and Dictator's logo alive on it: a text cursor stands at the left and three folds of silk leave it, filling the capsule and running off its far edge. The
 /// silk opens with the voice, and the voice lights the capsule and its rim. While Dictator writes,
 /// light runs back along the silk into the cursor: the voice becoming text.
 ///
@@ -34,6 +34,7 @@ struct PillStage: View, Animatable {
     var sample: Double?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.pillPalette) private var palette
     @State private var voice = VoiceSmoother()
     @State private var clock = Clock()
 
@@ -204,7 +205,6 @@ struct PillStage: View, Animatable {
 
     private func draw(in graphics: GraphicsContext, capsule: CGRect, energy: Double, time: TimeInterval?) {
         guard capsule.width > 0, capsule.height > 0 else { return }
-        let palette = style.palette
         let outline = style == .contour
             ? Self.contour(in: capsule, energy: energy * Double(layout.silk), mode: mode, time: time)
             : Path(roundedRect: capsule, cornerRadius: capsule.height / 2, style: .circular)
@@ -257,7 +257,6 @@ struct PillStage: View, Animatable {
         let start = capsule.minX + layout.lead
         let width = capsule.width - layout.lead - layout.tail
         guard layout.silk > 0.01, width > 4 else { return }
-        let palette = style.palette
         var light = stage
         light.blendMode = .plusLighter
         light.opacity = Double(layout.silk)
@@ -304,7 +303,6 @@ struct PillStage: View, Animatable {
         let (share, blink) = Self.cursor(energy: energy, mode: mode, time: time)
         let opacity = blink * Double(layout.cursorOpacity)
         guard opacity > 0.01 else { return }
-        let palette = style.palette
         let size = CGSize(width: 1.8 + capsule.height * 0.02, height: capsule.height * CGFloat(share))
         let rect = CGRect(x: capsule.minX + layout.cursor - size.width / 2, y: capsule.midY - size.height / 2,
                           width: size.width, height: size.height)
