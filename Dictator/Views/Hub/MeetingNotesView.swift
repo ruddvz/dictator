@@ -150,76 +150,78 @@ struct MeetingNotesView: View {
         }
     }
 
-    /// The page's signature: a recorder-like control with a serif title, the source picker and
-    /// a sage Start. While capturing, the live waveform and level meter take the title's place.
+    /// The page's stage: the recorder. At rest it offers a source and Start; while capturing, the
+    /// clock runs in large serif figures and the silk moves with the meeting.
     private var captureControls: some View {
         @Bindable var meeting = service
         return HStack(spacing: Theme.s4) {
-            VStack(alignment: .leading, spacing: Theme.s2) {
+            VStack(alignment: .leading, spacing: Theme.s1) {
                 if service.isCapturing {
-                    HStack(spacing: Theme.s2) {
-                        Glyph(.waveform)
-                            .hushIconSize(Theme.iconL)
-                            .foregroundStyle(Theme.listening)
-                            .symbolEffect(.variableColor.iterative, isActive: service.isCapturing)
-                        Text(captureStatusTitle).font(.hkTitle2)
+                    StageStatus(text: captureStatusTitle)
+                    // The clock ticks on its own, so the notes below don't redraw with it.
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        Text(MeetingDigest.clock(context.date.timeIntervalSince(service.activeMeetingStartedAt ?? context.date)))
                     }
-                    HStack(spacing: Theme.s3) {
-                        // Only the meter follows the level, so the notes beside it don't redraw
-                        // with every audio buffer; the clock ticks on its own.
-                        MeetingLevel(meeting: service) { LevelMeter(value: Double($0)) }
-                            .frame(width: Theme.meterWidth)
-                            .accessibilityLabel("Meeting audio input level")
-                        TimelineView(.periodic(from: .now, by: 1)) { context in
-                            Text(MeetingDigest.clock(context.date.timeIntervalSince(service.activeMeetingStartedAt ?? context.date)))
-                        }
-                        .font(.hkCallout.monospacedDigit())
-                        .foregroundStyle(Theme.ink2)
-                    }
+                    .font(.hkClock.monospacedDigit())
+                    .tracking(-1.8)
+                    .accessibilityLabel("Meeting length")
                 } else if service.isFinalizing || service.isStarting {
-                    Text(service.isFinalizing ? "Saving the transcript" : "Getting ready").font(.hkTitle2)
-                    Text(service.isFinalizing ? "Finishing on this Mac…" : "Preparing local speech recognition…")
-                        .font(.hkCallout)
-                        .foregroundStyle(Theme.ink2)
+                    stageTitle(service.isFinalizing ? "Saving the transcript" : "Getting ready",
+                               detail: service.isFinalizing ? "Finishing on this Mac…" : "Preparing local speech recognition…")
                 } else {
-                    Text("Start a meeting").font(.hkTitle2)
-                    Text(audioSourceDescription)
-                        .font(.hkCallout)
-                        .foregroundStyle(Theme.ink2)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    stageTitle("Start a meeting", detail: audioSourceDescription)
                 }
             }
+            .frame(minHeight: Theme.recorderHeight, alignment: .leading)
             Spacer(minLength: Theme.s4)
             if service.isCapturing {
                 Button("Stop and save", icon: .stop) { service.stop(presentsResult: false) }
-                    .buttonStyle(PrimaryButtonStyle(tint: Theme.ink))
+                    .buttonStyle(StageButtonStyle())
             } else if service.isFinalizing {
                 ProgressView().controlSize(.small)
             } else if service.isStarting {
-                HStack(spacing: Theme.s2) {
-                    ProgressView().controlSize(.small)
-                    Button("Cancel", icon: .close) { service.cancelStarting() }
-                        .buttonStyle(SecondaryButtonStyle())
-                }
+                Button("Cancel", icon: .close) { service.cancelStarting() }
+                    .buttonStyle(StageButtonStyle())
             } else {
                 MenuPicker(selection: $meeting.audioSource,
                            options: MeetingAudioSource.allCases.map { ($0, $0.rawValue) },
-                           width: Theme.menuWidth)
+                           width: Theme.menuWidthCompact)
                 Button("Start", icon: .record, action: startMeeting)
-                    .buttonStyle(PrimaryButtonStyle())
+                    .buttonStyle(StageButtonStyle())
                     .disabled(model.captureGate.owner != nil || service.hasPendingDraftRecovery)
                     .help(service.hasPendingDraftRecovery
                           ? "Recover or discard the interrupted transcript before starting"
                           : "Start local meeting capture")
             }
         }
-        .padding(Theme.cardPaddingL)
+        .padding(.horizontal, Theme.stagePadding)
+        .padding(.vertical, Theme.s5)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.well, in: RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous)
-            .strokeBorder(service.isCapturing ? Theme.signalEdge : Theme.hairline, lineWidth: Theme.hairlineWidth))
+        .stage {
+            // Only the silk follows the level, so nothing else redraws with every audio buffer.
+            IsolatedHost {
+                MeetingLevel(meeting: service) { level in
+                    SilkView(pattern: .meetings, energy: service.isCapturing ? SilkView.energy(level: level) : 0,
+                             isWorking: service.isStarting || service.isFinalizing)
+                }
+            }
+        }
         .animation(Theme.snappy, value: service.isCapturing)
+    }
+
+    private func stageTitle(_ title: String, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: Theme.s1) {
+            Text(title)
+                .font(.hkStageTitle)
+                .tracking(-0.9)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(detail)
+                .font(.hkCallout)
+                .foregroundStyle(Theme.stageInk2)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private func interruptedDraftCard(_ draft: MeetingNotesDraft) -> some View {
@@ -267,15 +269,17 @@ struct MeetingNotesView: View {
                            message: searchText.isEmpty ? "Your meetings land here." : "Try another word.")
             } else {
                 ScrollView {
-                    LazyVStack(spacing: Theme.s0) {
+                    LazyVStack(spacing: Theme.s1) {
                         ForEach(filteredNotes) { note in
                             MeetingNoteRow(note: note, isSelected: service.selectedNoteID == note.id) {
                                 service.select(note.id)
                             }
                         }
                     }
+                    .shadowRoomInside()
                 }
                 .scrollIndicators(.never)
+                .shadowRoomOutside()
             }
         }
     }
@@ -308,7 +312,7 @@ struct MeetingNotesView: View {
                     .padding(Theme.cardPadding)
             }
             .frame(maxHeight: .infinity)
-            .surface(.outlined)
+            .surface(.lifted)
             Text("Audio is never written to disk.")
                 .font(.hkCaption)
                 .foregroundStyle(Theme.ink3)
@@ -317,11 +321,11 @@ struct MeetingNotesView: View {
 
     private func noteEditor(_ note: MeetingNote) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Theme.sectionGap) {
+            VStack(alignment: .leading, spacing: Theme.stackGap) {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.s2) {
                     VStack(alignment: .leading, spacing: Theme.s1) {
                         TextField("Meeting title", text: binding(for: note, keyPath: \.title))
-                            .font(.hkTitle2)
+                            .font(.hkTitle1)
                             .textFieldStyle(.plain)
                         HStack(spacing: Theme.s3) {
                             Text(note.createdAt.formatted(date: .abbreviated, time: .shortened))
@@ -388,21 +392,33 @@ struct MeetingNotesView: View {
                     ProgressView("Drafting on this Mac…").font(.hkCaption).controlSize(.small)
                 }
             }
+            .padding(.bottom, Theme.shadowRoom)
+            .shadowRoomInside()
         }
         .scrollIndicators(.automatic)
+        .shadowRoomOutside()
     }
 
     private func noteSection<Trailing: View>(_ title: String, text: Binding<String>, minHeight: CGFloat, empty: String,
                                              @ViewBuilder trailing: () -> Trailing) -> some View {
-        VStack(alignment: .leading, spacing: Theme.sectionTitleGap) {
-            SectionTitle(title) { trailing() }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Theme.s2) {
+                Text(title)
+                    .font(.hkCallout.weight(.medium))
+                    .foregroundStyle(Theme.signal)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: Theme.s2)
+                trailing()
+            }
+            .frame(minHeight: Theme.controlHeight)
+            .padding(.horizontal, Theme.cardPadding)
+            .padding(.top, Theme.s2)
             ZStack(alignment: .topLeading) {
                 if text.wrappedValue.isEmpty && !empty.isEmpty {
                     Text(empty)
                         .font(.hkBody)
                         .foregroundStyle(Theme.ink3)
-                        .padding(.horizontal, Theme.s3 + Theme.textEditorInset)
-                        .padding(.vertical, Theme.s3)
+                        .padding(.leading, Theme.textEditorInset)
                         .allowsHitTesting(false)
                 }
                 TextEditor(text: text)
@@ -410,13 +426,16 @@ struct MeetingNotesView: View {
                     .lineSpacing(Theme.leading)
                     .scrollContentBackground(.hidden)
                     .frame(minHeight: minHeight)
-                    .padding(Theme.s3)
                     .disabled(service.isGenerating)
                     .accessibilityLabel("\(title) for meeting note")
                     .accessibilityHint("Edit this section of the selected meeting note.")
             }
-            .surface(.outlined)
+            // The editor insets its own text, so it moves out by that much to line up with the title.
+            .padding(.horizontal, Theme.cardPadding - Theme.textEditorInset)
+            .padding(.top, Theme.s1)
+            .padding(.bottom, Theme.s3)
         }
+        .surface(.lifted)
     }
 
     private var canGenerate: Bool {
@@ -465,7 +484,7 @@ struct MeetingNotesView: View {
     }
 }
 
-/// One note in the list: title, first line, and date, with a selection fill like the sidebar.
+/// One note in the list: title, first line, and date, lifted when selected, like the sidebar.
 private struct MeetingNoteRow: View {
     var note: MeetingNote
     var isSelected: Bool
@@ -488,8 +507,13 @@ private struct MeetingNoteRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Theme.s3)
             .padding(.vertical, Theme.s3)
-            .background(isSelected ? Theme.selection : hovering ? Theme.hover : .clear,
-                        in: RoundedRectangle(cornerRadius: Theme.r3, style: .continuous))
+            .background {
+                if isSelected {
+                    LiftedShape(radius: Theme.controlRadius, isControl: true)
+                } else if hovering {
+                    RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous).fill(Theme.hover)
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

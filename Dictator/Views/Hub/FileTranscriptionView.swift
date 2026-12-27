@@ -11,7 +11,6 @@ struct FileTranscriptionView: View {
     @State private var isDropTargeted = false
     /// A transcript just deleted, and whether it was the one open, for Undo.
     @State private var deleted: (session: FileTranscriptionSession, wasOpen: Bool)?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var workspace: FileTranscriptionWorkspace { model.fileTranscriptionWorkspace }
     private var transcription: LocalFileTranscriber { model.fileTranscriber }
@@ -212,86 +211,73 @@ struct FileTranscriptionView: View {
         })
     }
 
-    /// The page's signature: a generous dashed sage drop zone holding the file and its one
-    /// action. It fills with a sage tint only while a file is held over it.
+    /// The page's stage: drop a recording on it, or choose one. The silk rises to meet a file
+    /// held over it, and a light runs along the threads while it is being transcribed.
     private var sourceCard: some View {
-        @Bindable var whisper = model.whisperFileTranscriber
         let sourceName = workspace.selectedURL?.lastPathComponent ?? workspace.activeSourceName
-        return HStack(spacing: Theme.s4) {
-            // The file's tile: a waveform once a file is chosen, a tray before. It lifts when a
-            // file is held over the zone, so the drop target answers before you let go.
-            Glyph(sourceName == nil ? .download : .waveform, size: Theme.iconL)
-                .foregroundStyle(isDropTargeted ? Theme.inverseInk : Theme.signal)
-                .frame(width: Theme.tileL, height: Theme.tileL)
-                .background(isDropTargeted ? Theme.signal : Theme.signalSoft,
-                            in: RoundedRectangle(cornerRadius: Theme.r3, style: .continuous))
-                .scaleEffect(isDropTargeted && !reduceMotion ? 1.08 : 1)
-                .offset(y: isDropTargeted && !reduceMotion ? -Theme.s0 : 0)
-                .contentTransition(.symbolEffect(.replace))
-                .animation(Theme.snappy, value: isDropTargeted)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: Theme.s2) {
-                Text(sourceName ?? "Drop audio or video here")
-                    .font(.hkTitle2)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Group {
-                    if let error = currentError {
-                        Label(error, icon: .warning)
-                            .font(.hkCallout)
-                            .foregroundStyle(Theme.danger)
-                    } else if let status = currentStatus {
-                        Text(status)
-                            .font(.hkCallout)
-                            .foregroundStyle(Theme.ink2)
-                    } else {
-                        Text("M4A, MP3, WAV, MOV and more. Audio is never kept.")
-                            .font(.hkCaption)
-                            .foregroundStyle(Theme.ink3)
-                    }
+        return VStack(spacing: Theme.s2) {
+            Text(isDropTargeted ? "Let go to add it" : sourceName ?? "Drop a recording here")
+                .font(.hkStageTitle)
+                .tracking(-0.9)
+                .lineLimit(1)
+                .minimumScaleFactor(0.55)
+                .truncationMode(.middle)
+                .contentTransition(.opacity)
+            Group {
+                if let error = currentError {
+                    Label(error, icon: .warning).foregroundStyle(Theme.stageAlert)
+                } else {
+                    Text(currentStatus ?? "M4A, MP3, WAV, MOV and more. The audio is never kept.")
+                        .foregroundStyle(Theme.stageInk2)
                 }
-                .lineLimit(2)
             }
-            Spacer(minLength: Theme.s4)
-            if workspace.engine == .apple && transcription.isTranscribing {
-                Button("Cancel") { transcription.cancel() }
-                    .buttonStyle(SecondaryButtonStyle())
-            } else if workspace.engine == .parakeet && parakeet.isTranscribing {
-                Button("Cancel") { parakeet.cancel() }
-                    .buttonStyle(SecondaryButtonStyle())
-            } else if workspace.engine == .whisperKit && whisper.isTranscribing {
-                Button("Cancel") { whisper.cancelTranscription() }
-                    .buttonStyle(SecondaryButtonStyle())
-                    .disabled(whisper.status == "Cancelling transcription…")
+            .font(.hkCallout)
+            .multilineTextAlignment(.center)
+            .lineLimit(3)
+            HStack(spacing: Theme.s3) {
+                sourceActions
             }
-            if workspace.selectedURL == nil && !isBusy {
-                Button("Choose file…") { chooseFile() }
-                    .buttonStyle(PrimaryButtonStyle())
-            } else {
-                Button(action: startTranscription) {
-                    Label(isBusy ? "Working…" : "Transcribe", icon: isBusy ? .clock : .waveform)
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(workspace.selectedURL == nil || isBusy ||
-                          (workspace.engine == .whisperKit && !whisper.selectedModelIsDownloaded) ||
-                          (workspace.engine == .parakeet && !model.parakeet.isDownloaded))
-            }
+            .padding(.top, Theme.s4)
         }
-        .padding(.horizontal, Theme.cardPaddingL)
-        .padding(.vertical, Theme.s6)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(isDropTargeted ? Theme.signalSoft : .clear,
-                    in: RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous)
-            .strokeBorder(isDropTargeted ? Theme.signal : Theme.signalEdge,
-                          style: StrokeStyle(lineWidth: Theme.selectedStroke, dash: Theme.dash)))
+        .padding(Theme.stagePadding)
+        .frame(maxWidth: .infinity, minHeight: Theme.fileStageHeight)
+        .stage(highlighted: isDropTargeted) {
+            SilkView(pattern: .files, energy: isDropTargeted ? 0.8 : 0, isWorking: isBusy)
+        }
         .animation(Theme.fade, value: isDropTargeted)
-        .contentShape(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: Theme.r1, style: .continuous))
         .dropDestination(for: URL.self) { urls, _ in
             guard !isBusy, let url = urls.first, url.isFileURL else { return false }
             selectFile(url)
             return true
-        } isTargeted: { isDropTargeted = $0 }
+        } isTargeted: { isDropTargeted = $0 && !isBusy }
+    }
+
+    @ViewBuilder
+    private var sourceActions: some View {
+        if workspace.engine == .apple && transcription.isTranscribing {
+            Button("Cancel") { transcription.cancel() }
+                .buttonStyle(SecondaryButtonStyle())
+        } else if workspace.engine == .parakeet && parakeet.isTranscribing {
+            Button("Cancel") { parakeet.cancel() }
+                .buttonStyle(SecondaryButtonStyle())
+        } else if workspace.engine == .whisperKit && whisper.isTranscribing {
+            Button("Cancel") { whisper.cancelTranscription() }
+                .buttonStyle(SecondaryButtonStyle())
+                .disabled(whisper.status == "Cancelling transcription…")
+        }
+        if workspace.selectedURL == nil && !isBusy {
+            Button("Choose file…", icon: .folder) { chooseFile() }
+                .buttonStyle(StageButtonStyle())
+        } else {
+            Button(action: startTranscription) {
+                Label(isBusy ? "Working…" : "Transcribe", icon: isBusy ? .clock : .waveform)
+            }
+            .buttonStyle(StageButtonStyle())
+            .disabled(workspace.selectedURL == nil || isBusy ||
+                      (workspace.engine == .whisperKit && !whisper.selectedModelIsDownloaded) ||
+                      (workspace.engine == .parakeet && !model.parakeet.isDownloaded))
+        }
     }
 
     private var transcriptCard: some View {
@@ -339,7 +325,7 @@ struct FileTranscriptionView: View {
                 .padding(.horizontal, Theme.rowPaddingH)
                 .padding(.vertical, Theme.s3)
             }
-            .surface(.outlined)
+            .surface(.lifted)
         }
     }
 

@@ -6,21 +6,22 @@ struct DictationView: View {
     @State private var confirmClearHistory = false
     @State private var historySearch = ""
     @State private var searching = false
-    @State private var hoveringFigures = false
     @State private var reader = HistoryReader()
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                PageColumn(maxWidth: Theme.homeWidth) {
-                    header.id(Self.top)
-                    VoiceBand(holds: holds).reveal(1)
-                    // Hallmark (app screens): the history is Home's signature object, so nothing
-                    // above it competes: one quiet line of figures and, at most, one next step.
-                    if model.usageLedger.totalWords > 0 {
-                        figuresLine.reveal(2)
+                PageColumn(maxWidth: Theme.homeWidth, opensWithStage: true) {
+                    // The stage opens the page: how to dictate, what is happening, your figures.
+                    // Below it there is only the history and, at most, one next step.
+                    VStack(alignment: .leading, spacing: Theme.stackGap) {
+                        problemNotice
+                        HomeStage(holds: holds, hasProblem: problem != nil)
                     }
-                    NextStepRow().reveal(3)
+                    .animation(Theme.gentle, value: problem)
+                    .reveal(0)
+                    .id(Self.top)
+                    NextStepRow().reveal(1)
                     if showsComposer {
                         composer
                             .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .top)),
@@ -31,7 +32,7 @@ struct DictationView: View {
                         // The transcript opens near the top of the page, out of sight of a row further down.
                         withAnimation(Theme.gentle) { proxy.scrollTo(Self.top, anchor: .top) }
                     }
-                    .reveal(4)
+                    .reveal(2)
                 }
                 .animation(Theme.gentle, value: showsComposer)
             }
@@ -63,33 +64,31 @@ struct DictationView: View {
 
     private static let top = "homeTop"
 
-    // MARK: Header
+    // MARK: Problem
 
-    private var header: some View {
-        PageHeader(title: "Home") {
-            if let problem {
-                HStack(spacing: Theme.s2) {
-                    Label(problem, icon: .warning)
-                        .font(.hkCallout.weight(.medium))
-                        .foregroundStyle(Theme.finishing)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if problemIsAccessibility {
-                        Button("Check access") { model.requestFunctionKeyAccessibilityAccess() }
-                            .buttonStyle(SecondaryButtonStyle())
-                            .controlSize(.small)
-                        Button("Open Settings") {
-                            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
-                        }
+    /// What stops dictation from working, over the stage that would otherwise promise it works.
+    @ViewBuilder
+    private var problemNotice: some View {
+        if let problem {
+            HStack(spacing: Theme.s3) {
+                Glyph(.warning, size: Theme.iconL).foregroundStyle(Theme.finishing)
+                Text(problem)
+                    .font(.hkCallout.weight(.medium))
+                    .foregroundStyle(Theme.finishing)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: Theme.s2)
+                if problemIsAccessibility {
+                    Button("Check access") { model.requestFunctionKeyAccessibilityAccess() }
                         .buttonStyle(SecondaryButtonStyle())
-                        .controlSize(.small)
+                    Button("Open Settings") {
+                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
                     }
+                    .buttonStyle(SecondaryButtonStyle())
                 }
-                .transition(.opacity.combined(with: .move(edge: .top)))
-                }
-        } actions: {
-            recordButton
+            }
+            .card(padding: Theme.s3)
+            .transition(.opacity.combined(with: .move(edge: .top)))
         }
-        .animation(Theme.gentle, value: problem)
     }
 
     private var holds: Bool {
@@ -105,30 +104,6 @@ struct DictationView: View {
     private var problem: String? {
         if let error = model.audio.error ?? model.transcriber.error { return error }
         return model.dictationShortcutNeedsAttention ? model.dictationShortcutStatus : nil
-    }
-
-    private var recordButton: some View {
-        Button {
-            Task { await model.toggleDictation() }
-        } label: {
-            HStack(spacing: Theme.s2) {
-                LiveLevel(model.audio) { level in
-                    StateIcon(phase: statePhase, level: level)
-                }
-                    .frame(width: Theme.iconColumn, height: Theme.iconColumn)
-                Text(isFinishing ? "Transcribing"
-                     : model.audio.isRunning ? "Stop"
-                     : model.isStartingDictation || model.isStartingSelectedTextEdit ? "Cancel"
-                     : "Dictate")
-                    .contentTransition(.interpolate)
-            }
-            .frame(minWidth: Theme.buttonMinWidth)
-        }
-        .buttonStyle(PrimaryButtonStyle(tint: model.audio.isRunning ? Theme.ink : Theme.signal))
-        .disabled(isFinishing)
-        .animation(Theme.snappy, value: model.audio.isRunning)
-        .help(model.audio.isRunning ? "Stop dictation"
-              : model.isStartingDictation ? "Cancel dictation startup" : "Start dictation")
     }
 
     // MARK: State
@@ -247,7 +222,7 @@ struct DictationView: View {
                 }
             }
         }
-        .card(padding: Theme.s4, style: .outlined)
+        .card(padding: Theme.s4)
         .animation(Theme.snappy, value: model.audio.isRunning)
         .animation(Theme.snappy, value: model.correctionLearningSuggestion)
     }
@@ -304,58 +279,6 @@ struct DictationView: View {
         }
     }
 
-    // MARK: Stats
-
-    /// Lifetime figures from the same ledger as Insights, set as figure + label in tabular
-    /// numerals on one line. The whole line opens Insights.
-    private var figuresLine: some View {
-        let ledger = model.usageLedger
-        let streak = ledger.currentStreak()
-        let today = ledger.days[UsageLedger.key(for: Date())]?.words ?? 0
-        let saved = VoiceProfile(entries: model.dictationHistory, ledger: ledger, readingText: false).timeSavedText
-        return Button {
-            withAnimation(Theme.snappy) { model.screen = .insights }
-        } label: {
-            HStack(alignment: .firstTextBaseline, spacing: Theme.s6) {
-                figure(ledger.totalWords, ledger.totalWords == 1 ? "word" : "words", order: 0)
-                if today > 0 { figure(today, "today", order: 1) }
-                figure(ledger.wordsPerMinute, "per minute", order: 2)
-                figure(streak, streak == 1 ? "day in a row" : "days in a row", order: 3)
-                if let saved {
-                    Text(saved.prefix(1).uppercased() + saved.dropFirst())
-                        .font(.hkCallout)
-                        .foregroundStyle(Theme.ink2)
-                        .lineLimit(1)
-                        .help("Words at \(VoiceProfile.typingWordsPerMinute) wpm typing, minus the time you spent speaking")
-                }
-                Spacer(minLength: Theme.s4)
-                Text("Insights")
-                    .font(.hkCallout.weight(.medium))
-                    .foregroundStyle(hoveringFigures ? Theme.ink : Theme.ink3)
-            }
-            .padding(.vertical, Theme.s3)
-            .overlay(alignment: .top) { RowDivider() }
-            .overlay(alignment: .bottom) { RowDivider() }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hoveringFigures = $0 }
-        .help("Open Insights")
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("Opens Insights")
-    }
-
-    private func figure(_ value: Int?, _ label: String, order: Int) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Theme.figureGap) {
-            CountingNumber(value: value, delay: 0.15 + Double(order) * 0.08)
-                .font(.hkDisplayBand)
-            Text(label)
-                .font(.hkCallout)
-                .foregroundStyle(Theme.ink2)
-        }
-        .fixedSize()
-    }
-
     /// "Steady voice, night owl", with only the parts that have unlocked and have data.
     static func voiceSummary(_ profile: VoiceProfile) -> String? {
         var parts: [String] = []
@@ -373,6 +296,7 @@ struct DictationView: View {
         let groups = groupedHistory
         return VStack(alignment: .leading, spacing: Theme.s3) {
             SectionTitle(groups.first.map { Self.dayTitle($0.day) } ?? "History") {
+                if let first = groups.first { DayCount(count: first.entries.count) }
                 if !model.dictationHistory.isEmpty {
                     if searching || !historySearch.isEmpty {
                         searchField.transition(.opacity.combined(with: .move(edge: .trailing)))
@@ -427,23 +351,18 @@ struct DictationView: View {
                 ForEach(groups, id: \.day) { group in
                     VStack(alignment: .leading, spacing: Theme.s2) {
                         if group.day != groups.first?.day {
-                            SectionTitle(Self.dayTitle(group.day))
-                                .padding(.top, Theme.sectionGap)
+                            SectionTitle(Self.dayTitle(group.day)) { DayCount(count: group.entries.count) }
+                                .padding(.top, Theme.s4)
                         }
-                        // A ruled list, not a boxed card: rows sit on the page between hairlines.
-                        // Rows keep their inner padding for the hover wash, so the list moves
-                        // out by it and the text lines up with the headings above.
                         LazyVStack(spacing: 0) {
-                            RowDivider().padding(.horizontal, Theme.rowPaddingH)
                             ForEach(Array(group.entries.enumerated()), id: \.element.id) { index, entry in
-                                if index > 0 {
-                                    RowDivider().padding(.horizontal, Theme.rowPaddingH)
-                                }
+                                if index > 0 { RowDivider() }
                                 HistoryRow(entry: entry, isLocked: isBusy, reader: reader, onEdit: { onEdit(entry) })
                                     .transition(.opacity.combined(with: .move(edge: .top)))
                             }
                         }
-                        .padding(.horizontal, -Theme.rowPaddingH)
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
+                        .surface(.lifted)
                     }
                 }
                 .animation(Theme.gentle, value: model.dictationHistory.map(\.id))
@@ -527,42 +446,62 @@ struct DictationView: View {
     }
 }
 
-/// The home hero: a deep panel with a slow ambient field, the next useful step on the left,
-/// and Dictator's breath ribbon on the right, which listens along whenever a dictation runs.
-/// Home's signature: the voice band. The same dark sage field as the pill's world, with the
-/// breath ribbon resting on the right. It says how to dictate in Dictator's serif voice, and
-/// while you dictate it is the live instrument: the ribbon follows your voice and the line
-/// says what is happening. Motion is state: at rest the ribbon is drawn, not animated.
-private struct VoiceBand: View {
+/// How many dictations a day holds, beside its name.
+private struct DayCount: View {
+    var count: Int
+
+    var body: some View {
+        Text(count == 1 ? "1 dictation" : "\(count) dictations")
+            .font(.hkCaption.monospacedDigit())
+            .foregroundStyle(Theme.ink3)
+            .contentTransition(.numericText(value: Double(count)))
+    }
+}
+
+/// Home's opening: the stage. It says how to dictate in Dictator's serif voice, with the key
+/// itself set into the sentence. While you dictate it is the live instrument: the silk opens and
+/// lights with your voice, and the line says what is happening. Your figures run along its foot.
+struct HomeStage: View {
     @Environment(AppModel.self) private var model
     var holds: Bool
-    @State private var windowVisible = true
-    @State private var hovering = false
+    /// Something stops dictation from working; the notice above the stage says what.
+    var hasProblem = false
+    @State private var hoveringFigures = false
 
-    private var mode: BreathRibbon.Mode {
+    private enum Phase: Equatable { case rest, waiting, live, working }
+
+    private var phase: Phase {
         if model.audio.isRunning { return .live }
-        if model.isStartingDictation { return .waiting }
-        if model.isFinalizingDictation || model.transcriber.isFinalizing { return .working }
+        if model.isStartingDictation || model.isStartingSelectedTextEdit { return .waiting }
+        if model.isFinalizingDictation || model.transcriber.isFinalizing || model.isFinalizingSelectedTextEdit { return .working }
         return .rest
     }
 
-    private var line: String {
-        switch mode {
-        case .live: "Listening."
-        case .waiting: "Opening the microphone…"
-        case .working: "Writing it down…"
-        default:
-            model.dictationShortcut.usesFunctionKey || holds
-                ? "Hold \(model.dictationShortcut.label) and talk."
-                : "Press \(model.dictationShortcut.label) and talk."
+    private var status: String {
+        switch phase {
+        case .live: "Listening on this Mac"
+        case .waiting: "One moment"
+        case .working: "Almost there"
+        case .rest: Self.greeting() + (hasProblem ? "." : ". Ready when you are.")
         }
     }
 
+    private var line: String {
+        switch phase {
+        case .live: "Listening."
+        case .waiting: "Opening the microphone…"
+        case .working: "Writing it down…"
+        case .rest: "\(verb) \(model.dictationShortcut.label) and talk."
+        }
+    }
+
+    private var verb: String { model.dictationShortcut.usesFunctionKey || holds ? "Hold" : "Press" }
+
     private var detail: String {
-        switch mode {
+        switch phase {
         case .live: holds ? "Let go to finish. Esc cancels." : "Press the shortcut again to finish. Esc cancels."
         case .waiting, .working: "Everything happens on this Mac."
-        default:
+        case .rest:
             model.dictationShortcut.usesFunctionKey
                 ? "In any app. Double-press for hands-free. Nothing leaves this Mac."
                 : holds ? "In any app. Let go to finish. Nothing leaves this Mac."
@@ -570,53 +509,168 @@ private struct VoiceBand: View {
         }
     }
 
+    /// "Good morning", from the clock on this Mac.
+    static func greeting(now: Date = Date(), calendar: Calendar = .current) -> String {
+        switch calendar.component(.hour, from: now) {
+        case 5..<12: "Good morning"
+        case 12..<17: "Good afternoon"
+        default: "Good evening"
+        }
+    }
+
     var body: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                StageStatus(text: status, isLit: !hasProblem || phase != .rest)
+                Spacer(minLength: Theme.s4)
+                headline
+                Text(detail)
+                    .font(.hkCallout)
+                    .foregroundStyle(Theme.stageInk2)
+                    .contentTransition(.opacity)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Theme.s2)
+                Spacer(minLength: Theme.s4)
+                recordButton
+            }
+            .padding(.horizontal, Theme.stagePadding)
+            .padding(.vertical, Theme.s5 + Theme.s1)
+            .frame(maxWidth: .infinity, minHeight: Theme.homeStageHeight, alignment: .leading)
+            if model.usageLedger.totalWords > 0 { figures }
+        }
+        .stage {
+            IsolatedHost {
+                LiveLevel(model.audio) { level in
+                    SilkView(pattern: .home, energy: phase == .live ? SilkView.energy(level: level) : 0,
+                             isWorking: phase == .waiting || phase == .working)
+                }
+            }
+        }
+        .animation(Theme.gentle, value: phase)
+    }
+
+    // MARK: Headline
+
+    /// At rest the shortcut is drawn as real keys in the sentence; it steps down a size when the
+    /// window is narrow or the shortcut is long.
+    private var headline: some View {
+        Group {
+            if phase == .rest {
+                ViewThatFits(in: .horizontal) {
+                    sentence(size: Theme.headline)
+                    sentence(size: Theme.headline * 0.82)
+                    sentence(size: Theme.headline * 0.66)
+                    sentence(size: Theme.headline * 0.48)
+                }
+            } else {
+                Text(line)
+                    .font(.display(Theme.headline))
+                    .tracking(-Theme.headline * 0.024)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .contentTransition(.opacity)
+            }
+        }
+        .frame(height: Theme.headlineHeight, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(line)
+        .accessibilityAddTraits([.isHeader, .updatesFrequently])
+        .accessibilityIdentifier("page.header")
+    }
+
+    private func sentence(size: CGFloat) -> some View {
+        HStack(alignment: .center, spacing: size * 0.24) {
+            Text(verb)
+            HStack(spacing: size * 0.1) {
+                ForEach(Array(KeycapShortcut.keys(in: model.dictationShortcut.label).enumerated()), id: \.offset) { _, key in
+                    RaisedKey(glyph: key, size: size)
+                }
+            }
+            Text("and talk.")
+        }
+        .font(.display(size))
+        .tracking(-size * 0.024)
+        .lineLimit(1)
+        .fixedSize()
+    }
+
+    // MARK: Button
+
+    private var recordButton: some View {
         Button {
             Task { await model.toggleDictation() }
         } label: {
-            VStack(alignment: .leading, spacing: Theme.s2) {
-                Text(line)
-                    .font(.hkFigureL)
-                    .tracking(-0.5)
-                    .foregroundStyle(Theme.heroInk)
-                    .contentTransition(.opacity)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Text(detail)
-                    .font(.hkCallout)
-                    .foregroundStyle(Theme.heroInk2)
-                    .contentTransition(.opacity)
+            HStack(spacing: Theme.s2) {
+                Glyph(phase == .live ? .stop : phase == .waiting ? .close : phase == .working ? .clock : .mic)
+                    .contentTransition(.symbolEffect(.replace))
+                Text(phase == .working ? "Transcribing" : phase == .live ? "Stop" : phase == .waiting ? "Cancel" : "Dictate")
+                    .contentTransition(.interpolate)
             }
-            .frame(maxWidth: 440, alignment: .leading)
-            .frame(maxWidth: .infinity, minHeight: 148, alignment: .leading)
-            .padding(.horizontal, Theme.s6)
-            .padding(.vertical, Theme.s5)
-            .background {
-                IsolatedHost {
-                    LiveLevel(model.audio) {
-                        VoiceBandBackdrop(level: $0, mode: mode, visible: windowVisible, inviting: hovering)
-                    }
+            .frame(minWidth: Theme.buttonMinWidth)
+        }
+        .buttonStyle(StageButtonStyle())
+        .disabled(phase == .working)
+        .help(phase == .live ? "Stop dictation" : phase == .waiting ? "Cancel dictation startup" : "Start dictation")
+    }
+
+    // MARK: Figures
+
+    /// Lifetime figures from the same ledger as Insights. The whole strip opens Insights.
+    private var figures: some View {
+        let ledger = model.usageLedger
+        let streak = ledger.currentStreak()
+        let today = ledger.days[UsageLedger.key(for: Date())]?.words ?? 0
+        return Button {
+            withAnimation(Theme.snappy) { model.screen = .insights }
+        } label: {
+            HStack(spacing: 0) {
+                figure(ledger.totalWords == 1 ? "word" : "words", order: 0) { CountingNumber(value: ledger.totalWords, delay: 0.15) }
+                figure("today", order: 1) { CountingNumber(value: today, delay: 0.23) }
+                figure("words a minute", order: 2) { CountingNumber(value: ledger.wordsPerMinute, delay: 0.31) }
+                figure(streak == 1 ? "day in a row" : "days in a row", order: 3) { CountingNumber(value: streak, delay: 0.39) }
+                if let saved = VoiceProfile.timeSavedFigure(minutes: VoiceProfile.minutesSaved(ledger: ledger)) {
+                    figure("saved over typing", order: 4) { Text(saved) }
+                        .help("Words at \(VoiceProfile.typingWordsPerMinute) wpm typing, minus the time you spent speaking")
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous)
-                .strokeBorder(Theme.heroInk.opacity(0.08), lineWidth: 1))
-            .contentShape(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
+            .background(Theme.stageStrip)
+            .background(Theme.stageInk.opacity(hoveringFigures ? 0.05 : 0))
+            .overlay(alignment: .top) { Rectangle().fill(Theme.stageRule).frame(height: Theme.hairlineWidth) }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .disabled(mode == .working)
-        .animation(Theme.gentle, value: mode)
-        .onWindowVisibilityChange { windowVisible = $0 }
-        .help(model.audio.isRunning ? "Stop dictation" : "Start dictation")
-        .accessibilityLabel(line + " " + detail)
-        .accessibilityHint(model.audio.isRunning ? "Stops dictation" : "Starts dictation")
+        .onHover { hoveringFigures = $0 }
+        .animation(Theme.fade, value: hoveringFigures)
+        .help("Open Insights")
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens Insights")
+    }
+
+    private func figure<Value: View>(_ label: String, order: Int, @ViewBuilder value: () -> Value) -> some View {
+        VStack(alignment: .leading, spacing: Theme.s0) {
+            value()
+                .font(.hkFigureStrip)
+                .tracking(-0.5)
+                .foregroundStyle(Theme.stageInk)
+            Text(label)
+                .font(.hkCaption)
+                .foregroundStyle(Theme.stageInk2)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+        .padding(.leading, order == 0 ? Theme.stagePadding : Theme.s4 + Theme.s1)
+        .padding(.trailing, Theme.s1)
+        .padding(.vertical, Theme.s4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .leading) {
+            if order > 0 { Rectangle().fill(Theme.stageRule).frame(width: Theme.hairlineWidth) }
+        }
     }
 }
 
 /// One suggested next step, inline above the history: a plain sentence, one line of detail,
 /// a secondary button and a dismiss. Nothing when every step is done or dismissed, so the
-/// Dictate button stays the page's one primary action.
+/// stage's Dictate button stays the page's one main action.
 private struct NextStepRow: View {
     @Environment(AppModel.self) private var model
     @AppStorage("dismissedNextSteps") private var dismissedRaw = ""
@@ -675,10 +729,7 @@ private struct NextStepRow: View {
                 .buttonStyle(IconButtonStyle())
                 .help("Hide this suggestion")
             }
-            .padding(Theme.s4)
-            .background(Theme.sheet, in: RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous)
-                .strokeBorder(Theme.hairline, lineWidth: 1))
+            .card(padding: Theme.s4)
             .id(step.id)
             .transition(.opacity)
             .animation(Theme.gentle, value: step.id)
@@ -686,7 +737,7 @@ private struct NextStepRow: View {
     }
 }
 
-/// One saved dictation: time column, text with a meta line (app · duration · words), and
+/// One saved dictation: the app it went into, its text with a meta line, the time, and
 /// Wispr-style hover actions in a floating pill: Copy (turns into a check), Edit again, and ⋯.
 /// A long row opens in place when clicked.
 private struct HistoryRow: View {
@@ -717,20 +768,22 @@ private struct HistoryRow: View {
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Theme.s4) {
-            Text(entry.createdAt.formatted(date: .omitted, time: .shortened))
-                .font(.hkSubhead.monospacedDigit())
-                .foregroundStyle(isHovering ? Theme.ink : Theme.ink2)
-                .frame(width: Theme.timeColumn, alignment: .leading)
+        HStack(alignment: .top, spacing: Theme.s4) {
+            AppTile(appName: entry.appName)
             VStack(alignment: .leading, spacing: Theme.figureGap) {
                 entryText
                 metaLine
             }
+            Text(entry.createdAt.formatted(date: .omitted, time: .shortened))
+                .font(.hkCaption.monospacedDigit())
+                .foregroundStyle(Theme.ink3)
+                .fixedSize()
+                .padding(.top, Theme.s0)
         }
         .padding(.horizontal, Theme.rowPaddingH)
         .padding(.vertical, Theme.rowPaddingV)
         .frame(minHeight: Theme.listRow)
-        .background(isHovering ? Theme.well : .clear, in: RoundedRectangle(cornerRadius: Theme.r3, style: .continuous))
+        .background(isHovering ? Theme.rowHover : .clear)
         .overlay(alignment: .topTrailing) {
             // Built only while shown: a menu, buttons and a shadow in every row of a long history
             // made the list slow to scroll.
@@ -847,7 +900,7 @@ private struct HistoryRow: View {
                 .animation(Theme.snappy.delay(showsActions ? 2 * 0.03 : 0), value: showsActions)
         }
         .padding(Theme.s0)
-        .background(Theme.sheet, in: Capsule())
+        .background(Theme.card, in: Capsule())
         .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: Theme.hairlineWidth))
         .shadow(color: .black.opacity(0.06), radius: Theme.figureGap, y: Theme.s0)
         .opacity(showsActions ? 1 : 0)
@@ -970,29 +1023,6 @@ final class HistoryReader: NSObject, AVSpeechSynthesizerDelegate {
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
         DispatchQueue.main.async { if !synthesizer.isSpeaking { self.speakingID = nil } }
-    }
-}
-
-/// A whole number that counts up from zero when it first appears, then rolls to new values.
-private struct CountingNumber: View {
-    var value: Int?
-    var delay: Double = 0
-    @State private var shown: Int = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        Text(value == nil ? "–" : shown.formatted())
-            .monospacedDigit()
-            .contentTransition(.numericText(value: Double(shown)))
-            .onAppear {
-                guard let value else { return }
-                if reduceMotion { shown = value; return }
-                withAnimation(.spring(response: 0.9, dampingFraction: 0.9).delay(delay)) { shown = value }
-            }
-            .onChange(of: value) { _, new in
-                withAnimation(Theme.gentle) { shown = new ?? 0 }
-            }
-            .accessibilityLabel(value.map { "\($0)" } ?? "none")
     }
 }
 

@@ -1,5 +1,14 @@
 # Dictator progress
 
+## Completed: Silk redesign (2026-12-27)
+
+- The idea and the rules: `docs/DESIGN_SYSTEM.md` › The idea. Your voice lives on a dark stage, your words on lit paper.
+- New: `SilkPattern.swift` (the drawing), `Stage.swift` (stage, silk view, page wash, status line), `AppTile.swift` (app icons in History), stage and card tokens, cream stage button, raised keys, larger serif titles.
+- Pages: Home opens with the stage (greeting, "Hold fn and talk.", live states, figures); Insights leads with the word count; Files is a drop stage; Meeting notes has a recorder stage with a large clock. Every other page gets the title wash, lifted cards and controls.
+- Removed: `AmbientField`, `VoiceBand`, `RibbonMark`, `ChorusRibbons` and their tokens. Text insertion and the Silent Lab's code were not changed; the Lab's pages inherit the new cards and titles.
+- Checks: the silk drawing and its tests were compiled and run on Linux. Everything else was only type checked against stand-in frameworks. NOT done: an Xcode build, the unit test run, and any look at the running app.
+- Next, on a Mac: `./Scripts/test.sh`, then `./Scripts/install.sh`. Look at Home at rest, while speaking and while transcribing; light and dark; the smallest window (980 × 680); Reduce Motion; scrolling a long history; CPU with Home open and idle.
+
 ## Completed: UI and UX review with fixes (2026-12-27)
 
 - Review, scores and suggestions: `docs/UX_REVIEW_2026-12-27.md`. Silent Lab was left alone, and so was the text insertion code.

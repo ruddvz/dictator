@@ -66,6 +66,7 @@ struct SettingsView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.bottom, Theme.pageBottom)
+                    .shadowRoomInside()
                     .id(section)
                     // The old section leaves almost at once, so two forms never overlap mid-fade;
                     // the new one settles in from just below.
@@ -74,6 +75,7 @@ struct SettingsView: View {
                         removal: .opacity.animation(.easeOut(duration: Motion.exit))))
                 }
                 .scrollIndicators(.automatic)
+                .shadowRoomOutside()
             }
             .animation(Theme.snappy, value: section)
         }
@@ -96,7 +98,7 @@ private struct SettingsNav: View {
                     HStack(spacing: Theme.s3) {
                         Glyph(item.icon, size: Theme.iconL)
                             .frame(width: Theme.iconColumn)
-                            .foregroundStyle(selected || hovered == item ? Theme.ink : Theme.ink2)
+                            .foregroundStyle(selected ? Theme.signal : hovered == item ? Theme.ink : Theme.ink2)
                             .hushIconActive(selected)
                             .hushIconHover(hovered == item)
                         Text(item.title)
@@ -108,11 +110,10 @@ private struct SettingsNav: View {
                     .frame(height: Theme.sidebarRow)
                     .background {
                         if selected {
-                            RoundedRectangle(cornerRadius: Theme.r3, style: .continuous)
-                                .fill(Theme.selection)
+                            LiftedShape(radius: Theme.controlRadius, isControl: true)
                                 .matchedGeometryEffect(id: "selection", in: selection)
                         } else if hovered == item {
-                            RoundedRectangle(cornerRadius: Theme.r3, style: .continuous)
+                            RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous)
                                 .fill(Theme.hover)
                         }
                     }
@@ -557,7 +558,7 @@ private struct PrivacyPromise: View {
                 .hushIconSize(Theme.iconXL)
                 .foregroundStyle(Theme.signal)
                 .frame(width: Theme.s7, height: Theme.s7)
-                .background(Theme.sheet, in: RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
+                .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
             VStack(alignment: .leading, spacing: Theme.s1) {
                 Text("Nothing leaves this Mac")
                     .font(.hkTitle3)
@@ -919,7 +920,7 @@ private struct DictationAppProfilesEditor: View {
             .font(.hkBody)
             .padding(.horizontal, Theme.s3)
             .frame(height: Theme.controlHeight)
-            .background(Theme.sheet, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous)
                 .strokeBorder(Theme.hairline, lineWidth: Theme.hairlineWidth))
     }

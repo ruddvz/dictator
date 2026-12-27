@@ -20,17 +20,10 @@ struct InsightsView: View {
         ScrollView {
             PageColumn(maxWidth: Theme.homeWidth) {
                 PageHeader(title: "Insights", subtitle: subtitle)
-                VStack(alignment: .leading, spacing: Theme.stackGap) {
-                    figureRow
-                    if ledger.totalWords > 0 {
-                        Text(summaryLine)
-                            .font(.hkCallout)
-                            .foregroundStyle(Theme.ink2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                VStack(spacing: Theme.stackGap) {
+                    figures.reveal(1)
+                    daysCard.reveal(2)
                 }
-                .reveal(1)
-                streakCard.reveal(2)
                 VoiceProfileSection(profile: VoiceProfile(entries: model.dictationHistory, ledger: ledger),
                                     savesHistory: model.savesDictationHistory)
                     .reveal(3)
@@ -52,29 +45,72 @@ struct InsightsView: View {
 
     // MARK: Figures
 
-    /// One row of figures, number over label, split by hairlines. No cards, no gauge.
-    private var figureRow: some View {
-        let wpm = ledger.wordsPerMinute ?? 0
-        let ratio = Double(wpm) / Double(UsageLedger.typingWordsPerMinute)
-        return HStack(alignment: .top, spacing: Theme.s5) {
-            Metric(value: ledger.totalWords.formatted(), label: wordsLabel, isLead: true)
-            figureDivider
-            Metric(value: ledger.totalDictations.formatted(), label: ledger.totalDictations == 1 ? "Dictation" : "Dictations")
-            figureDivider
-            Metric(value: wpm == 0 ? "–" : wpm.formatted(), label: "Words per minute")
-            figureDivider
-            Metric(value: wpm == 0 ? "–" : ratio.formatted(.number.precision(.fractionLength(1))) + "×",
-                   label: "Typing speed")
-                .help("Compared with typing at about \(UsageLedger.typingWordsPerMinute) words per minute")
-            figureDivider
-            Metric(value: ledger.wordsCleaned.formatted(), label: "Words cleaned up")
-                .help("Fillers, spoken corrections and your rules, fixed on this Mac.")
+    /// The words on a stage, and the four figures that explain them beside it.
+    private var figures: some View {
+        HStack(spacing: Theme.stackGap) {
+            wordsStage
+            VStack(spacing: Theme.stackGap) {
+                HStack(spacing: Theme.stackGap) {
+                    paceCard
+                    dictationsCard
+                }
+                HStack(spacing: Theme.stackGap) {
+                    cleanedCard
+                    streakCard
+                }
+            }
         }
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var figureDivider: some View {
-        Rectangle().fill(Theme.hairline).frame(width: Theme.hairlineWidth).frame(maxHeight: .infinity)
+    private var wordsStage: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(wordsLabel)
+                .font(.hkCaption.weight(.medium))
+                .foregroundStyle(Theme.stageInk2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: Theme.s6)
+            CountingNumber(value: ledger.totalWords, delay: 0.15)
+                .font(.hkFigureHero)
+                .tracking(-3)
+                .lineLimit(1)
+                .minimumScaleFactor(0.4)
+            Text(summaryLine)
+                .font(.hkCallout)
+                .foregroundStyle(Theme.stageInk2)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, Theme.s1)
+        }
+        .padding(Theme.cardPaddingL)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .stage { SilkView(pattern: .insights) }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var paceCard: some View {
+        let wpm = ledger.wordsPerMinute ?? 0
+        let ratio = Double(wpm) / Double(UsageLedger.typingWordsPerMinute)
+        return Metric(label: "Words a minute", value: wpm == 0 ? "–" : wpm.formatted(),
+                      detail: wpm == 0 ? "Not measured yet"
+                          : ratio.formatted(.number.precision(.fractionLength(1))) + "× typing speed")
+            .help("Compared with typing at about \(UsageLedger.typingWordsPerMinute) words per minute")
+    }
+
+    private var dictationsCard: some View {
+        let count = ledger.totalDictations
+        return Metric(label: "Dictations", value: count.formatted(),
+                      detail: count == 0 ? "None yet" : "About \((ledger.totalWords / count).formatted()) words each")
+    }
+
+    private var cleanedCard: some View {
+        Metric(label: "Words cleaned up", value: ledger.wordsCleaned.formatted(), detail: "Fillers and corrections")
+            .help("Fillers, spoken corrections and your rules, fixed on this Mac.")
+    }
+
+    private var streakCard: some View {
+        let longest = ledger.longestStreak()
+        return Metric(label: "Days in a row", value: ledger.currentStreak().formatted(),
+                      detail: longest == 0 ? "Starts with your first" : "Your longest is \(longest)")
     }
 
     private var wordsLabel: String {
@@ -84,10 +120,11 @@ struct InsightsView: View {
     }
 
     private var summaryLine: String {
-        guard let saved = VoiceProfile.timeSavedText(minutes: VoiceProfile.minutesSaved(ledger: ledger)) else {
+        guard ledger.totalWords > 0 else { return "Hold your shortcut and talk. They add up here." }
+        guard let saved = VoiceProfile.timeSavedFigure(minutes: VoiceProfile.minutesSaved(ledger: ledger)) else {
             return bookComparison
         }
-        return bookComparison + " Compared with typing, " + saved + "."
+        return bookComparison + " About \(saved) saved over typing."
     }
 
     private var bookComparison: String {
@@ -104,7 +141,7 @@ struct InsightsView: View {
         let categories = ledger.categories
         return InsightCard {
             HStack(alignment: .firstTextBaseline) {
-                Text("Where you dictate").font(.hkTitle2)
+                CardTitle("Where you dictate")
                 Spacer()
                 if !categories.isEmpty {
                     Text("\(categories.count) of \(UsageCategory.allCases.count) kinds")
@@ -115,8 +152,7 @@ struct InsightsView: View {
                 Text("Shows up after your first dictation.").font(.hkCaption).foregroundStyle(Theme.ink2)
             }
             ForEach(Array(categories.enumerated()), id: \.element.category) { rank, item in
-                CategoryBar(category: item.category, words: item.words, share: item.share,
-                            emphasis: max(0.35, 1 - Double(rank) * 0.18))
+                CategoryBar(category: item.category, words: item.words, share: item.share, order: rank)
             }
             if !categories.isEmpty {
                 Text("Older dictations, from before Insights, count as Other.")
@@ -125,21 +161,19 @@ struct InsightsView: View {
         }
     }
 
-    private var streakCard: some View {
-        let streak = ledger.currentStreak()
-        let longest = ledger.longestStreak()
+    private var daysCard: some View {
+        let counts = ledger.dailyCounts()
+        let active = counts.values.filter { $0 > 0 }.count
         return InsightCard {
             HStack(alignment: .firstTextBaseline) {
-                Metric(value: streak.formatted(), label: "Day streak")
+                CardTitle("Your days")
                 Spacer()
-                if longest > 0 {
-                    Text("Longest \(longest) day\(longest == 1 ? "" : "s")")
-                        .font(.hkCaption.monospacedDigit()).foregroundStyle(Theme.ink2)
-                }
+                Text(active == 0 ? "One square a day" : "Dictated on \(active.formatted()) day\(active == 1 ? "" : "s")")
+                    .font(.hkCaption.monospacedDigit()).foregroundStyle(Theme.ink2)
             }
             // As many weeks as the width holds, up to a year.
             GeometryReader { geo in
-                InsightsHeatmap(counts: ledger.dailyCounts(), weeks: InsightsHeatmap.weeks(fitting: geo.size.width))
+                InsightsHeatmap(counts: counts, weeks: InsightsHeatmap.weeks(fitting: geo.size.width))
             }
             .frame(height: InsightsHeatmap.height)
             HStack(spacing: Theme.s1) {
@@ -234,7 +268,7 @@ private struct VoiceProfileSection: View {
 
     private func headline(_ title: String, detail: String) -> some View {
         VStack(alignment: .leading, spacing: Theme.s1) {
-            Text(title).font(.hkTitle2).lineLimit(2)
+            Text(title).font(.hkDisplayBand).tracking(-0.35).lineLimit(2)
             Text(detail).font(.hkCallout).foregroundStyle(Theme.ink2).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -299,36 +333,52 @@ private struct InsightCard<Content: View>: View {
         VStack(alignment: .leading, spacing: Theme.stackGap) { content }
             .padding(Theme.cardPaddingL)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .surface(.wellOutlined)
+            .surface(.lifted)
     }
 }
 
-/// A figure: a big New York number over a small label. The lead figure carries a short sage rule.
+/// The serif title of a card on this page.
+private struct CardTitle: View {
+    var title: String
+    init(_ title: String) { self.title = title }
+
+    var body: some View {
+        Text(title).font(.hkDisplayBand).tracking(-0.35).accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A figure on its own card: what it counts, the number, and one line that puts it in proportion.
 private struct Metric: View {
-    var value: String
     var label: String
-    var isLead = false
+    var value: String
+    var detail: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.s1) {
+            Text(label)
+                .font(.hkCaption.weight(.medium))
+                .foregroundStyle(Theme.ink2)
             Text(value)
-                .font(.hkFigureXL.monospacedDigit())
+                .font(.hkFigureXL)
+                .tracking(-0.9)
                 .foregroundStyle(Theme.ink)
                 .contentTransition(.numericText())
-                .lineLimit(1)
                 .minimumScaleFactor(0.6)
-            // Every figure keeps the rule's slot, so the labels share one baseline; only the lead shows it.
-            Capsule().fill(isLead ? Theme.signal : .clear).frame(width: Theme.s6, height: Theme.ruleWidth)
-                .padding(.bottom, Theme.s1)
-                .accessibilityHidden(true)
-            Text(label).font(.hkCaption).foregroundStyle(Theme.ink2).fixedSize(horizontal: false, vertical: true)
+                .padding(.top, Theme.s2)
+            Text(detail)
+                .font(.hkCaption)
+                .foregroundStyle(Theme.ink3)
+                .minimumScaleFactor(0.85)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .lineLimit(1)
+        .padding(Theme.cardPadding)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .surface(.lifted)
         .accessibilityElement(children: .combine)
     }
 }
 
-/// The page's signature: a year of days, one sage cell per day, deeper the more you dictated.
+/// Up to a year of days, one sage cell per day, deeper the more you dictated.
 /// Empty days are sunk to the window's paper tone with a hairline edge, so they read in light and dark.
 struct InsightsHeatmap: View {
     // Chart geometry: a year must fit the home column, so the cell is its own measure.
@@ -425,44 +475,50 @@ struct InsightsHeatmap: View {
     }
 }
 
+/// One kind of app and its share of your words: a sage bar that deepens along its length.
 private struct CategoryBar: View {
     var category: UsageCategory
     var words: Int
     var share: Double
-    var emphasis: Double
+    var order: Int
     @State private var grown = false
-    /// Chart geometry: the bar never shrinks past its percentage label; names and counts share one column.
-    private static let minBar: CGFloat = 44
-    private static let labelColumn: CGFloat = 128
+    /// Chart geometry: names share one column, and so do the figures.
+    private static let nameColumn: CGFloat = 132
+    private static let wordsColumn: CGFloat = 84
+    private static let shareColumn: CGFloat = 48
 
     var body: some View {
-        HStack(spacing: Theme.s3) {
-            SymbolGlyph(category.symbol, size: Theme.iconL)
-                .frame(width: Theme.iconColumn)
-                .foregroundStyle(Theme.ink2)
+        HStack(spacing: Theme.s4) {
+            HStack(spacing: Theme.s2) {
+                SymbolGlyph(category.symbol, size: Theme.iconM)
+                    .frame(width: Theme.iconL)
+                    .foregroundStyle(Theme.signal)
+                Text(category.rawValue).font(.hkBody).foregroundStyle(Theme.ink)
+            }
+            .frame(width: Self.nameColumn, alignment: .leading)
             // The bar is a share of its full-width track, so 100 % fills the track.
             GeometryReader { geo in
-                let width = max(Self.minBar, geo.size.width * share)
-                RoundedRectangle(cornerRadius: Theme.r3, style: .continuous)
-                    .fill(Theme.signal.opacity(emphasis))
-                    .frame(width: grown ? width : Self.minBar)
-                    .overlay {
-                        Text(share.formatted(.percent.precision(.fractionLength(0))))
-                            .font(.hkMeta.weight(.semibold))
-                            .foregroundStyle(Theme.inverseInk)
-                    }
+                Capsule()
+                    .fill(LinearGradient(colors: [Theme.signal.opacity(0.5), Theme.signal],
+                                         startPoint: .leading, endPoint: .trailing))
+                    .frame(width: grown ? max(geo.size.height, geo.size.width * share) : geo.size.height)
             }
-            .frame(height: Theme.chipHeight)
-            .background(Theme.track, in: RoundedRectangle(cornerRadius: Theme.r3, style: .continuous))
-            .onAppear { withAnimation(Theme.reducesMotion ? Theme.calm : .spring(response: 0.9, dampingFraction: 0.86).delay(0.25)) { grown = true } }
-            HStack(spacing: Theme.s2) {
-                Text(category.rawValue).foregroundStyle(Theme.ink2)
-                Spacer(minLength: 0)
-                Text(words.formatted()).monospacedDigit().foregroundStyle(Theme.ink2)
-            }
-            .font(.hkCaption)
-            .lineLimit(1)
-            .frame(width: Self.labelColumn)
+            .frame(height: Theme.shareBar)
+            .background(Theme.track, in: Capsule())
+            Text(words == 1 ? "1 word" : "\(words.formatted()) words")
+                .font(.hkCaption.monospacedDigit())
+                .foregroundStyle(Theme.ink2)
+                .frame(width: Self.wordsColumn, alignment: .trailing)
+            Text(share.formatted(.percent.precision(.fractionLength(0))))
+                .font(.hkDisplayS)
+                .foregroundStyle(Theme.ink)
+                .frame(width: Self.shareColumn, alignment: .trailing)
+        }
+        .lineLimit(1)
+        .frame(minHeight: Theme.iconTile)
+        .onAppear {
+            withAnimation(Theme.reducesMotion ? Theme.calm
+                          : .spring(response: 0.9, dampingFraction: 0.86).delay(0.2 + 0.05 * Double(order))) { grown = true }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(category.rawValue): \(words) words, \(Int((share * 100).rounded())) percent")

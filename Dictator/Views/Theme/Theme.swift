@@ -3,7 +3,8 @@ import SwiftUI
 
 // MARK: - Tokens
 
-/// Dictator's warm editorial design system. Codes in comments match docs/DESIGN_SYSTEM.md.
+/// Dictator's design system, "Silk": your voice lives on a dark stage, your words live on lit
+/// paper. Codes in comments match docs/DESIGN_SYSTEM.md.
 enum Theme {
     // MARK: Spacing (S0–S8, a 4-pt grid; S0 is the 2-pt nudge for hairline-thin gaps)
     static let s0: CGFloat = 2
@@ -18,7 +19,8 @@ enum Theme {
 
     // MARK: Layout roles (what the spacing steps are for, so every page uses the same ones)
     static let pageGutter: CGFloat = 40      // page column inset from the sheet's sides
-    static let pageTop = s7                  // sheet top → page title
+    static let pageTop: CGFloat = 40         // sheet top → page title
+    static let stageTop = s5                 // sheet top → a stage that opens the page
     static let pageBottom = s6
     static let headerGap = s6                // page header → first section
     static let sectionGap = s5               // between sections on a page
@@ -28,6 +30,7 @@ enum Theme {
     static let gridGap = s4                  // gutter between cards in a grid, both ways
     static let cardPadding = s4              // inside a card or option card
     static let cardPaddingL = s5             // roomy cards: insights, banners, sheets
+    static let stagePadding: CGFloat = 36    // words on a stage ↔ its edge
     static let rowPaddingV = s4              // settings rows and group rows
     static let rowPaddingH = s4              // list and group rows' side inset
     static let controlGap = s2               // between buttons in a row
@@ -37,11 +40,12 @@ enum Theme {
     static let leading: CGFloat = 3          // extra line spacing for reading text and transcripts
 
     // MARK: Radii (R1 sheet, R2 card, R3 inner/row, R4 small, RC control; pills use Capsule)
-    static let r1: CGFloat = 16
-    static let r2: CGFloat = 12
+    static let r1: CGFloat = 18              // the sheet and the stages on it
+    static let r2: CGFloat = 14
     static let r3: CGFloat = 8
     static let r4: CGFloat = 4
     static let controlRadius: CGFloat = 10
+    static let stageControlRadius: CGFloat = 12 // the larger button on a stage
     /// Concentric corner for something inset `padding` inside a shape of radius `outer`,
     /// never tighter than R4.
     static func inner(_ outer: CGFloat, padding: CGFloat) -> CGFloat { max(r4, outer - padding) }
@@ -54,6 +58,7 @@ enum Theme {
 
     // MARK: Control heights (H)
     static let controlHeight: CGFloat = 36   // buttons, menus, fields (macOS large)
+    static let stageButton: CGFloat = 40     // the one button on a stage
     static let fieldHeight: CGFloat = 32     // inline search fields, icon buttons
     static let chipHeight: CGFloat = 24      // chips, compact menus
     static let toolbarButton: CGFloat = 28   // toolbar icon controls (Wispr's size)
@@ -67,7 +72,15 @@ enum Theme {
     static let editorShortMax: CGFloat = 120 // …and the heights they stop growing at
     static let editorTallMax: CGFloat = 260
     static let textEditorInset: CGFloat = 5  // NSTextView's own line-fragment padding, matched by placeholders
-    static let notesMinHeight: CGFloat = 384 // meeting notes list + editor
+    static let notesMinHeight: CGFloat = 280 // meeting notes list + editor, in the shortest window
+    static let homeStageHeight: CGFloat = 272 // Home's stage above its figures
+    static let headline: CGFloat = 58        // type size of Home's line; it steps down to fit
+    static let headlineHeight: CGFloat = 70  // its slot, whatever size fits, so nothing below moves
+    static let fileStageHeight: CGFloat = 248 // the Files drop zone
+    static let recorderHeight: CGFloat = 92  // the meeting recorder's words, so starting doesn't move the page
+    static let shareBar: CGFloat = 8         // a bar in a chart of shares
+    static let shadowRoom = s3               // space a scroll view leaves its cards' shadows
+    static let washHeight: CGFloat = 260     // the silk behind a page title
     static let meterWidth: CGFloat = 120     // inline level meters
     static let valueWidth: CGFloat = 48      // numeric readouts beside sliders and bars
     static let progressHeight: CGFloat = 4   // thin progress tracks
@@ -85,7 +98,6 @@ enum Theme {
     static let iconXL: CGFloat = 28          // empty states, feature tiles
     static let iconColumn: CGFloat = 20      // fixed slot so labels beside icons line up
     static let iconTile: CGFloat = 32        // tinted square behind a notice glyph
-    static let tileL: CGFloat = 44           // the file tile in the Files drop zone
 
     // MARK: Widths (W)
     static let pageWidth: CGFloat = 1040
@@ -105,7 +117,7 @@ enum Theme {
     static let sheetWidthWide: CGFloat = 620 // grid sheets (languages)
     static let popoverWidth: CGFloat = 320   // toolbar popovers
     static let searchWidth: CGFloat = 180    // inline search field's text
-    static let timeColumn: CGFloat = 80      // history rows' time column
+    static let timeColumn: CGFloat = 80      // the time beside a cancelled dictation
     static let onboardingSize = CGSize(width: 640, height: 600)
 
     // MARK: Opacity
@@ -113,15 +125,17 @@ enum Theme {
 
     // Color: warm paper and ink, each with a dark counterpart
     // Fog & sage: cool fog surfaces, charcoal text, one calm sage signal.
-    static let paper = dynamic(light: 0xEEF0EE, dark: 0x121614)       // window + sidebar
-    static let sheet = dynamic(light: 0xFAFBFA, dark: 0x1A1F1D)       // raised page
-    static let well = dynamic(light: 0xF2F4F2, dark: 0x222826)        // inset card on the sheet
+    static let paper = dynamic(light: 0xEBEFEC, dark: 0x0F1311)       // window + sidebar
+    static let paperLit = dynamic(light: 0xF1F3F1, dark: 0x121614)    // the top of the window, nearer the light
+    static let sheet = dynamic(light: 0xF8FAF8, dark: 0x171C1A)       // the page
+    static let card = dynamic(light: 0xFFFFFF, dark: 0x1F2523)        // lifted off the page: words, lists, controls
+    static let well = dynamic(light: 0xF2F4F2, dark: 0x252C29)        // pressed into a card or the page
     static let selection = dynamic(light: 0xE0E7E2, dark: 0x26302B)   // selected sidebar row
     static let hover = dynamic(light: 0xE7ECE8, dark: 0x1E2522)
     static let hairline = dynamic(light: 0xDCE1DD, dark: 0x2C3430)
     static let ink = dynamic(light: 0x1E2321, dark: 0xE9EEEB)
-    // Every colour used for words reads at 4.5:1 or better on paper, sheet and well, in light and
-    // dark. ThemeContrastTests holds that line, so check it there before lightening one.
+    // Every colour used for words reads at 4.5:1 or better on paper, sheet, card and well, in
+    // light and dark. ThemeContrastTests holds that line, so check it there before lightening one.
     static let ink2 = dynamic(light: 0x525B56, dark: 0xA9B4AE)
     static let ink3 = dynamic(light: 0x656E69, dark: 0x8B9690)        // quieter than ink2
     static let inverseInk = dynamic(light: 0xFAFBFA, dark: 0x121614)
@@ -142,10 +156,38 @@ enum Theme {
     static let track = hairline.opacity(0.5)           // bar and meter tracks
     static let fieldEdgeHover = ink3.opacity(0.6)      // menu and field border under the pointer
 
-    // Hero: a deep fog-green panel, the same in both modes, with sage and fog glows drifting in it.
+    // Lift: how a card stands off the page. Two soft shadows and a hair of light along the top edge.
+    static let liftNear = dynamic(light: 0x18201C, lightAlpha: 0.05, dark: 0x000000, darkAlpha: 0.25)
+    static let liftFar = dynamic(light: 0x18201C, lightAlpha: 0.08, dark: 0x000000, darkAlpha: 0.32)
+    static let cardEdge = dynamic(light: 0x18201C, lightAlpha: 0.09, dark: 0xE9EEEB, darkAlpha: 0.06)
+    static let cardEdgeLit = dynamic(light: 0x18201C, lightAlpha: 0.05, dark: 0xE9EEEB, darkAlpha: 0.13)
+    static let sheetShadow = dynamic(light: 0x18201C, lightAlpha: 0.10, dark: 0x000000, darkAlpha: 0.35)
+
+    // Stage: the dark panel your voice appears on, the same in light and dark. Lit from the right,
+    // where the silk folds. Controls and text on it always use the dark palette (`View.stage`).
+    static let stageHigh = fixed(0x2C4338)
+    static let stageMid = fixed(0x1B2722)
+    static let stageLow = fixed(0x121916)
+    static let stageShadow = dynamic(light: 0x121916, lightAlpha: 0.30, dark: 0x000000, darkAlpha: 0.40)
+    static let stageInk = fixed(0xF1F4F2)
+    static let stageInk2 = fixed(0xB2BFB8)
+    static let stageAlert = fixed(0xF0B2AA)                            // an error on a stage
+    static let stageEdge = stageInk.opacity(0.06)
+    static let stageEdgeLit = stageInk.opacity(0.18)
+    static let stageRule = stageInk.opacity(0.10)
+    static let stageStrip = fixed(0x0C120F).opacity(0.30)              // the figures along its foot
+    static let creamHigh = fixed(0xFBFDFB)                             // the button and keys on a stage
+    static let creamLow = fixed(0xE1EAE5)
+    static let creamEdge = fixed(0x8FAA9C)                             // the side of a raised key
+    static let creamInk = fixed(0x1B2722)
+
+    // Silk: the threads on a stage and behind page titles (see SilkPattern).
+    static let silkPale = fixed(0xD6ECE0)
+    static let washGlow = dynamic(light: 0x7FB39C, lightAlpha: 0.26, dark: 0x7FB39C, darkAlpha: 0.14)
+
+    // Hero: the floating pill's deep fog-green, and the sage and fog light on dark surfaces.
     static let heroBase = dynamic(light: 0x18201C, dark: 0x0E1311)
     static let heroInk = dynamic(light: 0xF1F4F2, dark: 0xE9EEEB)
-    static let heroInk2 = dynamic(light: 0xAAB8B0, dark: 0x9BA6A0)
     static let heroGlow = dynamic(light: 0x7FB39C, dark: 0x7FB39C)    // sage, lit for a dark surface
     static let heroMist = dynamic(light: 0x8FA7B4, dark: 0x7F97A4)    // fog, never used as an accent
 
@@ -183,14 +225,20 @@ enum Theme {
         isPressed && !reduceMotion ? scale : 1
     }
 
-    private static func dynamic(light: UInt32, dark: UInt32) -> Color {
+    private static func dynamic(light: UInt32, lightAlpha: CGFloat = 1, dark: UInt32, darkAlpha: CGFloat = 1) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
             let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            let hex = isDark ? dark : light
-            return NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255,
-                           green: CGFloat((hex >> 8) & 0xFF) / 255,
-                           blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+            return srgb(isDark ? dark : light, alpha: isDark ? darkAlpha : lightAlpha)
         })
+    }
+
+    /// The same colour in light and dark.
+    private static func fixed(_ hex: UInt32) -> Color { Color(nsColor: srgb(hex)) }
+
+    private static func srgb(_ hex: UInt32, alpha: CGFloat = 1) -> NSColor {
+        NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255,
+                green: CGFloat((hex >> 8) & 0xFF) / 255,
+                blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
     }
 }
 
@@ -198,19 +246,23 @@ enum Theme {
 /// full-window app, so every view uses these steps instead of system text styles.
 extension Font {
     // Display (New York serif): titles and figures
-    static let hkFigureXL = Font.display(36)                            // the one big figure on a card
-    static let hkFigureL = Font.display(34)                             // home band headline
-    static let hkTitle1 = Font.display(28)                              // page titles
+    static let hkFigureHero = Font.display(84)                          // the one figure on a stage (Insights)
+    static let hkClock = Font.display(60)                               // the meeting clock
+    static let hkPageTitle = Font.display(42)                           // page titles
+    static let hkStageTitle = Font.display(38)                          // a stage's line: "Drop a recording here"
+    static let hkFigureXL = Font.display(36)                            // the figure on a metric card
+    static let hkTitle1 = Font.display(30)                              // onboarding steps, the word being trained
     static let hkFigureM = Font.display(28)                             // stat figures beside a label
     static let hkSheetTitle = Font.display(26)                          // modal sheet titles, hero metrics
-    static let hkDisplayBand = Font.display(24)                         // banner titles, inline figures
+    static let hkFigureStrip = Font.display(27)                         // the figures along a stage's foot
+    static let hkDisplayBand = Font.display(24)                         // section titles, banner titles
     static let hkTitle2 = Font.display(22)                              // card titles, large values
     static let hkCardTitle = Font.display(20)                           // option-card and empty-state titles
     static let hkDisplayS = Font.display(18)                            // small serif labels
     static let hkQuote = Font.display(16)                               // quoted samples
 
     // UI (SF Pro)
-    static let hkTitle3 = Font.system(size: 18, weight: .semibold)      // section titles
+    static let hkTitle3 = Font.system(size: 18, weight: .semibold)      // titles inside a card
     static let hkHeadline = Font.system(size: 16, weight: .semibold)    // emphasised row titles
     static let hkRowTitle = Font.system(size: 16, weight: .medium)      // settings and list row labels
     static let hkBody = Font.system(size: 16)                           // reading text, list rows
@@ -263,11 +315,11 @@ extension View {
 /// The card surfaces, one recipe each. `surface` draws only the fill and edge, for shapes that
 /// lay out their own content; `card` adds the standard padding and full width.
 enum SurfaceStyle {
-    /// `well` fill, no edge: grouped content on the sheet.
-    case well
-    /// `sheet` fill with a hairline: lists, editors, outlined cards.
+    /// `card` fill, standing off the page: lists, groups, stat cards. The default.
+    case lifted
+    /// `card` fill with a hairline and no shadow: a field or text box inside something else.
     case outlined
-    /// `well` fill with a hairline: insight and stat cards.
+    /// `well` fill with a hairline: pressed in, such as a shortcut field.
     case wellOutlined
     /// `signalSoft` fill with a `signal` edge: the chosen option.
     case selected
@@ -278,8 +330,8 @@ enum SurfaceStyle {
 
     var fill: Color {
         switch self {
-        case .well, .wellOutlined: Theme.well
-        case .outlined: Theme.sheet
+        case .lifted, .outlined: Theme.card
+        case .wellOutlined: Theme.well
         case .selected, .soft: Theme.signalSoft
         case .tinted: Theme.signalWash
         }
@@ -287,7 +339,8 @@ enum SurfaceStyle {
 
     var edge: Color {
         switch self {
-        case .well, .soft: .clear
+        case .soft: .clear
+        case .lifted: Theme.cardEdge
         case .outlined, .wellOutlined: Theme.hairline
         case .selected: Theme.signal
         case .tinted: Theme.signalEdge
@@ -296,7 +349,7 @@ enum SurfaceStyle {
 
     var edgeWidth: CGFloat {
         switch self {
-        case .well, .soft: 0
+        case .soft: 0
         case .selected: Theme.selectedStroke
         default: Theme.hairlineWidth
         }
@@ -304,15 +357,52 @@ enum SurfaceStyle {
 }
 
 extension View {
+    /// For the content of a scroll view that holds lifted cards: room for their shadows, which the
+    /// scroll view would otherwise cut off. Pair with `shadowRoomOutside` on the scroll view itself.
+    func shadowRoomInside() -> some View {
+        padding(.horizontal, Theme.shadowRoom).padding(.vertical, Theme.s0)
+    }
+
+    /// Moves the scroll view out by the same amount, so its cards still line up with the page.
+    func shadowRoomOutside() -> some View {
+        padding(.horizontal, -Theme.shadowRoom).padding(.vertical, -Theme.s0)
+    }
+}
+
+/// A filled shape that stands off the page: the `Theme.lift` shadows under it and an edge that is
+/// lit along the top. The shadows belong to the plain shape, not to what sits on it, so a long
+/// list on a card costs no more to scroll than one without.
+struct LiftedShape: View {
+    var fill: Color = Theme.card
+    var radius: CGFloat = Theme.r2
+    /// Controls sit closer to the page than cards do.
+    var isControl = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        shape.fill(fill.shadow(.drop(color: Theme.liftNear, radius: 1, y: 1))
+                       .shadow(.drop(color: Theme.liftFar, radius: isControl ? 3 : 9, y: isControl ? 2 : 6)))
+            .overlay(shape.strokeBorder(LinearGradient(colors: [Theme.cardEdgeLit, Theme.cardEdge],
+                                                       startPoint: .top, endPoint: .bottom),
+                                        lineWidth: Theme.hairlineWidth))
+    }
+}
+
+extension View {
     /// Fill and edge of a card surface at `radius`, without padding.
+    @ViewBuilder
     func surface(_ style: SurfaceStyle, radius: CGFloat = Theme.r2) -> some View {
-        background(style.fill, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .strokeBorder(style.edge, lineWidth: style.edgeWidth))
+        if style == .lifted {
+            background { LiftedShape(radius: radius) }
+        } else {
+            background(style.fill, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(style.edge, lineWidth: style.edgeWidth))
+        }
     }
 
     /// A full-width card: `cardPadding` inside, `r2` corners.
-    func card(padding: CGFloat = Theme.cardPadding, style: SurfaceStyle = .well) -> some View {
+    func card(padding: CGFloat = Theme.cardPadding, style: SurfaceStyle = .lifted) -> some View {
         self.padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .surface(style)
@@ -321,7 +411,7 @@ extension View {
 
 // MARK: - Buttons
 
-/// Sage rounded button for the one main action on a surface (Wispr: 36 pt, radius 10).
+/// Sage button for the one main action on a surface, lit from above like everything on the page.
 struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var tint: Color = Theme.signal
@@ -337,8 +427,17 @@ struct PrimaryButtonStyle: ButtonStyle {
             .hushIconHover(hovering && isEnabled)
             .padding(.horizontal, Theme.s4)
             .frame(height: Theme.controlHeight)
-            .background(tint.opacity(isEnabled ? (hovering ? 0.88 : 1) : Theme.disabledOpacity),
-                        in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+            .background {
+                let shape = RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous)
+                shape.fill(tint)
+                    .overlay(shape.fill(LinearGradient(colors: [.white.opacity(hovering ? 0.2 : 0.11), .white.opacity(0)],
+                                                       startPoint: .top, endPoint: .bottom)))
+                    .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.24), .white.opacity(0)],
+                                                               startPoint: .top, endPoint: .center),
+                                                lineWidth: Theme.hairlineWidth))
+                    .shadow(color: tint.opacity(isEnabled ? (hovering ? 0.36 : 0.24) : 0), radius: 5, y: 3)
+                    .opacity(isEnabled ? 1 : Theme.disabledOpacity)
+            }
             .contentShape(RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
             .scaleEffect(Theme.pressed(configuration.isPressed, scale: 0.97, reduceMotion: reduceMotion))
             .onHover { hovering = $0 }
@@ -347,7 +446,7 @@ struct PrimaryButtonStyle: ButtonStyle {
     }
 }
 
-/// Neutral filled button for secondary actions, such as a settings row's "Change".
+/// Neutral lifted button for secondary actions, such as a settings row's "Change".
 struct SecondaryButtonStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var minWidth: CGFloat? = nil
@@ -363,14 +462,45 @@ struct SecondaryButtonStyle: ButtonStyle {
             .padding(.horizontal, Theme.s4)
             .frame(minWidth: minWidth)
             .frame(height: Theme.controlHeight)
-            // `selection` sits a step above `well` in both modes, and the hairline keeps the edge
-            // visible on dark rows, where a fill alone fades into the group.
-            .background(hovering && isEnabled ? Theme.hairline : Theme.selection,
-                        in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous)
-                .strokeBorder(Theme.hairline, lineWidth: Theme.hairlineWidth))
+            // The hairline keeps the edge visible on a card of the same colour, and in dark mode.
+            .background {
+                LiftedShape(fill: hovering && isEnabled ? Theme.well : Theme.card,
+                            radius: Theme.controlRadius, isControl: true)
+                    .overlay(RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous)
+                        .strokeBorder(Theme.hairline, lineWidth: Theme.hairlineWidth))
+                    .opacity(isEnabled ? 1 : 0.7)
+            }
             .contentShape(RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
             .scaleEffect(Theme.pressed(configuration.isPressed, scale: 0.97, reduceMotion: reduceMotion))
+            .onHover { hovering = $0 }
+            .animation(Theme.snappy, value: configuration.isPressed)
+            .animation(Theme.fade, value: hovering)
+    }
+}
+
+/// The one button on a stage: a cream key, lit from above.
+struct StageButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.stageControlRadius, style: .continuous)
+        configuration.label
+            .font(.hkControl)
+            .foregroundStyle(Theme.creamInk)
+            .hushIconSize(Theme.iconM)
+            .hushIconHover(hovering && isEnabled)
+            .padding(.horizontal, Theme.s4 + Theme.s0)
+            .frame(height: Theme.stageButton)
+            .background {
+                shape.fill(LinearGradient(colors: [Theme.creamHigh, hovering ? Theme.creamHigh : Theme.creamLow],
+                                          startPoint: .top, endPoint: .bottom))
+                    .shadow(color: .black.opacity(hovering ? 0.45 : 0.32), radius: hovering ? 10 : 7, y: hovering ? 6 : 4)
+            }
+            .opacity(isEnabled ? 1 : 0.55)
+            .contentShape(shape)
+            .scaleEffect(Theme.pressed(configuration.isPressed, reduceMotion: reduceMotion))
             .onHover { hovering = $0 }
             .animation(Theme.snappy, value: configuration.isPressed)
             .animation(Theme.fade, value: hovering)
@@ -461,6 +591,31 @@ struct Keycap: View {
             }
             .overlay(RoundedRectangle(cornerRadius: size * 0.42, style: .continuous)
                 .strokeBorder(Theme.keycapEdge, lineWidth: Theme.hairlineWidth))
+    }
+}
+
+/// A real key, raised and lit, for the headline on Home's stage: "Hold [fn] and talk."
+struct RaisedKey: View {
+    var glyph: String
+    /// The size of the type it sits beside.
+    var size: CGFloat
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
+        Text(glyph)
+            .font(.system(size: size * 0.46, weight: .semibold))
+            .foregroundStyle(Theme.creamInk)
+            .padding(.horizontal, size * 0.24)
+            .frame(minWidth: size * 0.98, minHeight: size * 0.84)
+            .background {
+                ZStack {
+                    shape.fill(Theme.creamEdge).offset(y: size * 0.085)
+                        .shadow(color: .black.opacity(0.35), radius: size * 0.16, y: size * 0.1)
+                    shape.fill(LinearGradient(colors: [Theme.creamHigh, Theme.creamLow], startPoint: .top, endPoint: .bottom))
+                    shape.strokeBorder(LinearGradient(colors: [.white, .white.opacity(0)], startPoint: .top, endPoint: .center),
+                                       lineWidth: Theme.hairlineWidth)
+                }
+            }
     }
 }
 

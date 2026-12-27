@@ -277,7 +277,7 @@ struct TransformView: View {
                     .padding(.horizontal, Theme.rowPaddingH)
                     .padding(.vertical, Theme.s3)
                 }
-                .surface(.outlined)
+                .surface(.lifted)
             }
         }
     }

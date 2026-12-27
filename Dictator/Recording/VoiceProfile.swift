@@ -163,13 +163,18 @@ struct VoiceProfile: Equatable {
     var timeSavedText: String? { Self.timeSavedText(minutes: minutesSaved) }
 
     static func timeSavedText(minutes: Double) -> String? {
+        timeSavedFigure(minutes: minutes).map { "about \($0) saved" }
+    }
+
+    /// "25 min", "1.5 h", "12 h", or nil under a minute.
+    static func timeSavedFigure(minutes: Double) -> String? {
         guard minutes.isFinite, minutes >= 1 else { return nil }
-        if minutes < 59.5 { return "about \(Int(minutes.rounded())) min saved" }
+        if minutes < 59.5 { return "\(Int(minutes.rounded())) min" }
         let hours = minutes / 60
         // Whole hours from 10 h, halves below so "1.5 h" stays honest without false precision.
         let shown = hours >= 10 ? hours.rounded() : (hours * 2).rounded() / 2
         let text = shown == shown.rounded() ? String(Int(shown)) : shown.formatted(.number.precision(.fractionLength(1)))
-        return "about \(text) h saved"
+        return "\(text) h"
     }
 
     // MARK: Peak hours

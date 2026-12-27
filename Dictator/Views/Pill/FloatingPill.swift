@@ -936,7 +936,7 @@ struct FloatingPillView: View {
 
     /// What went wrong, as a card above the pill (after Wispr Flow's notices): icon and title,
     /// a round close button, one or two lines of detail, then its actions at the bottom right.
-    /// Always dark, like the home hero, so it reads on any desktop.
+    /// Always dark, like a stage, so it reads on any desktop.
     private func noticeCard(_ notice: DictationNotice) -> some View {
         let symbol = if notice.isReview { "eye" } else if notice.kind == .cancelled {
             "arrow.uturn.backward.circle"

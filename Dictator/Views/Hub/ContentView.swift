@@ -24,10 +24,17 @@ struct ContentView: View {
                 .frame(width: collapsed ? Theme.sidebarCollapsedWidth : Theme.sidebarWidth)
                 .clipped()
             page
-                .background(Theme.sheet, in: RoundedRectangle(cornerRadius: Theme.r1, style: .continuous))
+                .background {
+                    // The shadow is the empty sheet's, so nothing that moves on the page redraws it.
+                    RoundedRectangle(cornerRadius: Theme.r1, style: .continuous)
+                        .fill(Theme.sheet)
+                        .shadow(color: Theme.sheetShadow, radius: Theme.s4, y: Theme.s2)
+                }
                 .overlay(RoundedRectangle(cornerRadius: Theme.r1, style: .continuous)
-                    .strokeBorder(Theme.hairline, lineWidth: Theme.hairlineWidth))
-                .shadow(color: .black.opacity(0.04), radius: Theme.s2, y: Theme.s0)
+                    .strokeBorder(LinearGradient(colors: [Theme.cardEdgeLit, Theme.cardEdge],
+                                                 startPoint: .top, endPoint: .bottom),
+                                  lineWidth: Theme.hairlineWidth)
+                    .allowsHitTesting(false))
                 .padding([.trailing, .bottom], Theme.s2)
         }
         .padding(.top, Theme.toolbarHeight)
@@ -35,7 +42,7 @@ struct ContentView: View {
             HubToolbar(collapsed: $collapsed, showsShortcuts: $model.showsShortcuts)
                 .frame(height: Theme.titlebarHeight)
         }
-        .background(Theme.paper)
+        .background(LinearGradient(colors: [Theme.paperLit, Theme.paper], startPoint: .top, endPoint: .bottom))
         .background(TrafficLightInset(height: Theme.titlebarHeight))
         .ignoresSafeArea()
         .foregroundStyle(Theme.ink)
@@ -273,7 +280,7 @@ enum AppearancePreference: String, CaseIterable, Identifiable {
     }
 }
 
-/// Sidebar navigation row. The selection fill slides from row to row, the selected glyph fills
+/// Sidebar navigation row. The selected row is a lifted card that slides from row to row, its glyph fills
 /// in sage and makes its gesture once, hovering plays the gesture, and collapsed rows keep only
 /// the glyph (with the title as a tooltip).
 private struct SidebarRow: View {
@@ -305,7 +312,7 @@ private struct SidebarItem: View {
         Button(action: action) {
             HStack(spacing: Theme.s3) {
                 Glyph(icon, size: Theme.iconL)
-                    .foregroundStyle(isSelected || hovering ? Theme.ink : Theme.ink2)
+                    .foregroundStyle(isSelected ? Theme.signal : hovering ? Theme.ink : Theme.ink2)
                     .frame(width: Theme.iconColumn)
                 if !collapsed {
                     Text(title)
@@ -324,11 +331,10 @@ private struct SidebarItem: View {
             .frame(height: Theme.sidebarRow)
             .background {
                 if isSelected, let selection {
-                    RoundedRectangle(cornerRadius: Theme.r3, style: .continuous)
-                        .fill(Theme.selection)
+                    LiftedShape(radius: Theme.controlRadius, isControl: true)
                         .matchedGeometryEffect(id: "selection", in: selection)
                 } else if hovering {
-                    RoundedRectangle(cornerRadius: Theme.r3, style: .continuous)
+                    RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous)
                         .fill(Theme.hover)
                         .transition(.opacity)
                 }
@@ -433,7 +439,7 @@ private struct SetupChecklist: View {
                     .padding(.top, Theme.s0)
                 }
                 .padding(Theme.s3)
-                .surface(.outlined)
+                .surface(.lifted)
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
         }

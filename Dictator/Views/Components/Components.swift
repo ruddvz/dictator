@@ -18,16 +18,16 @@ struct PageHeader<Detail: View, Actions: View>: View {
                 if eyebrow.hasPrefix("Step") {
                     SectionLabel(title: eyebrow)
                 }
-                // Dictator's voice ribbon is the page mark, kept separate from the navigation
-                // glyphs so the screens have a recognizable product signature without icon tiles.
-                HStack(alignment: .firstTextBaseline, spacing: Theme.s2) {
-                    RibbonMark()
-                        .alignmentGuide(.pageTitle) { $0[VerticalAlignment.center] }
-                    Text(title)
-                        .font(.hkTitle1)
-                        .accessibilityIdentifier("page.header")
-                        .alignmentGuide(.pageTitle) { $0[VerticalAlignment.center] }
-                }
+                // The silk behind the title (`PageWash`) is the page's signature, so the title
+                // itself stands alone.
+                Text(title)
+                    .font(.hkPageTitle)
+                    .tracking(-1)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("page.header")
+                    .alignmentGuide(.pageTitle) { $0[VerticalAlignment.center] }
                 if !subtitle.isEmpty {
                     Text(subtitle)
                         .font(.hkCallout)
@@ -71,13 +71,18 @@ extension PageHeader where Detail == EmptyView, Actions == EmptyView {
 extension View {
     /// The one page layout: a column up to `maxWidth`, `pageTop` below the top of the sheet and
     /// `pageGutter` from its sides. Every page shares the same left edge and maximum width.
-    func pageLayout(maxWidth: CGFloat = Theme.pageWidth) -> some View {
+    /// The silk sits behind the title and scrolls away with it, except on a page that opens with
+    /// a stage, which brings its own.
+    func pageLayout(maxWidth: CGFloat = Theme.pageWidth, opensWithStage: Bool = false) -> some View {
         frame(maxWidth: maxWidth, alignment: .leading)
             .frame(maxWidth: Theme.homeWidth, alignment: .leading)
             .padding(.horizontal, Theme.pageGutter)
-            .padding(.top, Theme.pageTop)
+            .padding(.top, opensWithStage ? Theme.stageTop : Theme.pageTop)
             .padding(.bottom, Theme.pageBottom)
             .frame(maxWidth: .infinity, alignment: .top)
+            .background(alignment: .top) {
+                if !opensWithStage { PageWash() }
+            }
     }
 }
 
@@ -85,15 +90,17 @@ extension View {
 /// `pageLayout`. Pages use this instead of their own stack so gaps can't drift.
 struct PageColumn<Content: View>: View {
     var maxWidth: CGFloat = Theme.pageWidth
+    /// The page starts with a stage instead of a `PageHeader`.
+    var opensWithStage = false
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.sectionGap) { content }
-            .pageLayout(maxWidth: maxWidth)
+            .pageLayout(maxWidth: maxWidth, opensWithStage: opensWithStage)
     }
 }
 
-/// The one in-page section heading: `hkTitle3`, an optional one-line subtitle, and an
+/// The one in-page section heading: a serif title, an optional one-line subtitle, and an
 /// optional trailing accessory (a count, a search field, an icon button) on the title line.
 struct SectionTitle<Trailing: View>: View {
     var title: String
@@ -109,7 +116,12 @@ struct SectionTitle<Trailing: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.s1) {
             HStack(alignment: .center, spacing: Theme.controlGap) {
-                Text(title).font(.hkTitle3).foregroundStyle(Theme.ink)
+                Text(title)
+                    .font(.hkDisplayBand)
+                    .tracking(-0.35)
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: Theme.s4)
                 trailing
             }
@@ -241,10 +253,9 @@ struct SelectableCard<Footer: View>: View {
             }
             .padding(Theme.cardPadding)
             .frame(maxWidth: .infinity, minHeight: minHeight, maxHeight: .infinity, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous)
-                .fill(isSelected ? Theme.signalSoft : hovering ? Theme.hover : Theme.well))
+            .background { LiftedShape(fill: isSelected ? Theme.signalSoft : Theme.card) }
             .overlay(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous)
-                .strokeBorder(isSelected ? Theme.signal : Theme.hairline,
+                .strokeBorder(isSelected ? Theme.signal : hovering ? Theme.signalEdge : .clear,
                               lineWidth: isSelected ? Theme.selectedStroke : Theme.hairlineWidth))
             .contentShape(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
         }
@@ -298,8 +309,8 @@ struct SettingsGroup<Content: View>: View {
                 .padding(.top, -Theme.hairlineWidth)
                 .padding(.horizontal, Theme.rowPaddingH)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.well, in: RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
                 .clipShape(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
+                .surface(.lifted)
             if let footer {
                 Text(footer)
                     .font(.hkCaption)
@@ -369,7 +380,7 @@ struct GroupRow<Content: View>: View {
     }
 }
 
-/// Outlined list on the sheet (Wispr's history and dictionary lists): 52 pt rows split by hairlines.
+/// A list on one lifted card: 52 pt rows split by hairlines.
 struct ListGroup<Content: View>: View {
     @ViewBuilder var content: Content
 
@@ -378,7 +389,7 @@ struct ListGroup<Content: View>: View {
             .padding(.top, -Theme.hairlineWidth)
             .frame(maxWidth: .infinity, alignment: .leading)
             .clipShape(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
-            .surface(.outlined)
+            .surface(.lifted)
             .reveal(1)
     }
 }
@@ -441,7 +452,7 @@ struct MenuPicker<Value: Hashable>: View {
     }
 }
 
-/// The closed look of a `MenuPicker`: title, chevron, `sheet` fill and a hairline. Shared by
+/// The closed look of a `MenuPicker`: title and chevron on a lifted control. Shared by
 /// controls that open something else, like the language grid, so every menu looks the same.
 struct MenuPickerLabel: View {
     var title: String
@@ -467,7 +478,7 @@ struct MenuPickerLabel: View {
         .padding(.horizontal, Theme.s3)
         .frame(width: width, height: Theme.controlHeight)
         .frame(minWidth: width == nil ? Theme.menuWidth : nil)
-        .background(Theme.sheet, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+        .background { LiftedShape(radius: Theme.controlRadius, isControl: true) }
         .overlay(RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous)
             .strokeBorder(hovering ? Theme.fieldEdgeHover : Theme.hairline, lineWidth: Theme.hairlineWidth))
         .contentShape(Rectangle())
@@ -855,7 +866,7 @@ struct LabProgress: View {
                     }
                     .padding(.horizontal, Theme.s3)
                     .frame(height: Theme.fieldHeight)
-                    .background(current ? Theme.sheet : .clear, in: Capsule())
+                    .background(current ? Theme.card : .clear, in: Capsule())
                     .overlay(Capsule().strokeBorder(current ? Theme.hairline : .clear, lineWidth: Theme.hairlineWidth))
                     .contentShape(Capsule())
                 }
@@ -920,7 +931,7 @@ struct LabHero<Actions: View, Metrics: View>: View {
             Spacer(minLength: Theme.s4)
             metrics
         }
-        .card(padding: Theme.cardPaddingL, style: .outlined)
+        .card(padding: Theme.cardPaddingL)
     }
 }
 
@@ -1050,19 +1061,19 @@ struct SheetNotice: View {
 }
 
 extension View {
-    /// Inline `TextEditor` field: no stock text-view background, `sheet` fill and a hairline
+    /// Inline `TextEditor` field: no stock text-view background, `card` fill and a hairline
     /// border at the control radius, so it reads the same in light and dark mode.
     func editorField() -> some View {
         scrollContentBackground(.hidden)
             .padding(Theme.s2)
-            .background(Theme.sheet, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous)
                 .strokeBorder(Theme.hairline, lineWidth: Theme.hairlineWidth))
     }
 }
 
 /// The one inline search field: glyph, plain text field and an optional close button on a
-/// `sheet` fill with a hairline, `fieldHeight` tall so it sits level with icon buttons.
+/// `card` fill with a hairline, `fieldHeight` tall so it sits level with icon buttons.
 struct SearchField: View {
     var prompt: String
     @Binding var text: String
@@ -1131,9 +1142,7 @@ struct UndoBar: View {
         }
         .padding(.horizontal, Theme.s4)
         .padding(.vertical, Theme.s2)
-        .background(Theme.sheet, in: RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous)
-            .strokeBorder(Theme.hairline, lineWidth: Theme.hairlineWidth))
+        .surface(.lifted)
         .task {
             AccessibilityNotification.Announcement(message).post()
             try? await Task.sleep(for: .seconds(seconds))

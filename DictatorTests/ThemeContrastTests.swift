@@ -6,7 +6,9 @@ import XCTest
 /// Every text colour has to stay readable on every surface text is set on, in both appearances.
 @MainActor
 final class ThemeContrastTests: XCTestCase {
-    private let surfaces: [(String, Color)] = [("paper", Theme.paper), ("sheet", Theme.sheet), ("well", Theme.well)]
+    private let surfaces: [(String, Color)] = [
+        ("paper", Theme.paper), ("paperLit", Theme.paperLit), ("sheet", Theme.sheet), ("card", Theme.card), ("well", Theme.well),
+    ]
     private let text: [(String, Color)] = [
         ("ink", Theme.ink), ("ink2", Theme.ink2), ("ink3", Theme.ink3), ("signal", Theme.signal),
         ("finishing", Theme.finishing), ("success", Theme.success), ("danger", Theme.danger),
@@ -20,6 +22,17 @@ final class ThemeContrastTests: XCTestCase {
                     XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(name) on \(surfaceName), \(appearance.rawValue)")
                 }
             }
+        }
+    }
+
+    /// Text on a stage, against its brightest point: the silk's light can sit behind any of it.
+    func testStageTextMeetsWCAGAAOnTheBrightestStage() throws {
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            for (name, color) in [("ink", Theme.stageInk), ("ink2", Theme.stageInk2), ("alert", Theme.stageAlert)] {
+                let ratio = try contrast(color, Theme.stageHigh, in: appearance)
+                XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(name) on the stage, \(appearance.rawValue)")
+            }
+            XCTAssertGreaterThanOrEqual(try contrast(Theme.creamInk, Theme.creamLow, in: appearance), 7, "stage button")
         }
     }
 
