@@ -3,9 +3,11 @@ import AVFoundation
 import Speech
 import SwiftUI
 
-/// The strip above the sheet, level with the window controls: the sidebar toggle on the left;
-/// appearance, notices and the local profile on the right.
+/// The strip along the top of the stage, level with the window controls: the sidebar toggle on the
+/// left; appearance, notices and the local profile on the right. Always light on dark; what it opens
+/// follows the app's appearance.
 struct HubToolbar: View {
+    @Environment(\.isPicture) private var isPicture
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -66,6 +68,7 @@ struct HubToolbar: View {
             .popover(isPresented: $showsNotices, arrowEdge: .bottom) {
                 NoticesPopover(notices: notices) { showsNotices = false }
                     .environment(model)
+                    .environment(\.colorScheme, popoverScheme)
                     .preferredColorScheme(appearance.colorScheme)
             }
             .help("Notices")
@@ -78,13 +81,18 @@ struct HubToolbar: View {
             .popover(isPresented: $showsProfile, arrowEdge: .bottom) {
                 ProfilePopover(showShortcuts: { showsShortcuts = true }) { showsProfile = false }
                     .environment(model)
+                    .environment(\.colorScheme, popoverScheme)
                     .preferredColorScheme(appearance.colorScheme)
             }
             .help("Your profile")
             .accessibilityLabel("Profile")
         }
-        .padding(.trailing, Theme.s2)
+        .padding(.trailing, Theme.s4)
+        .environment(\.colorScheme, .dark)
     }
+
+    /// Popovers would otherwise inherit the strip's dark palette.
+    private var popoverScheme: ColorScheme { isDark ? .dark : .light }
 
     private var isDark: Bool {
         switch appearance {
@@ -98,7 +106,7 @@ struct HubToolbar: View {
 
     @ViewBuilder
     private var badge: some View {
-        let count = notices.attentionCount
+        let count = isPicture ? 0 : notices.attentionCount
         if count > 0 {
             Text("\(count)")
                 // Badge geometry is the dot's own: it sits on the toolbar glyph's corner.
@@ -106,7 +114,7 @@ struct HubToolbar: View {
                 .foregroundStyle(Theme.inverseInk)
                 .frame(minWidth: Theme.iconS, minHeight: Theme.iconS)
                 .background(notices.hasError ? Theme.danger : Theme.signal, in: Capsule())
-                .overlay(Capsule().strokeBorder(Theme.paper, lineWidth: Theme.selectedStroke))
+                .overlay(Capsule().strokeBorder(Theme.windowMid, lineWidth: Theme.selectedStroke))
                 .offset(x: 3, y: -1)
                 .transition(.scale(scale: 0.4).combined(with: .opacity))
                 .allowsHitTesting(false)
@@ -135,8 +143,17 @@ private struct LiveActivityChip: View {
                     withAnimation(Theme.snappy) { model.screen = activity == .meeting ? .meetings : .dictation }
                 } label: {
                     HStack(spacing: Theme.s2) {
-                        LiveLevel(model.audio) { level in
-                            BreathRibbon(level: level, mode: activity == .finishing ? .working : .live, tint: Theme.signal)
+                        Group {
+                            // Meetings record through their own audio service.
+                            if activity == .meeting {
+                                MeetingLevel(meeting: model.meetingNotes) { level in
+                                    BreathRibbon(level: level, mode: .live, tint: Theme.signal)
+                                }
+                            } else {
+                                LiveLevel(model.audio) { level in
+                                    BreathRibbon(level: level, mode: activity == .finishing ? .working : .live, tint: Theme.signal)
+                                }
+                            }
                         }
                         .frame(width: Theme.s6, height: Theme.iconXS)
                         Text(activity == .meeting ? "Recording meeting"
@@ -169,11 +186,11 @@ struct ToolbarButtonStyle: ButtonStyle {
         configuration.label
             .labelStyle(.iconOnly)
             .font(.hkNav)
-            .foregroundStyle(hovering || active ? Theme.ink : Theme.ink2)
+            .foregroundStyle(hovering || active ? Theme.stageInk : Theme.stageInk2)
             .hushIconSize(Theme.iconL)
             .hushIconHover(hovering)
             .frame(width: Theme.toolbarButton, height: Theme.toolbarButton)
-            .background(hovering || active ? Theme.hover : .clear,
+            .background(hovering || active ? Theme.stageGhost : .clear,
                         in: RoundedRectangle(cornerRadius: Theme.r3, style: .continuous))
             .contentShape(Rectangle())
             .scaleEffect(Theme.pressed(configuration.isPressed, scale: 0.9, reduceMotion: reduceMotion))
@@ -192,7 +209,11 @@ struct ProfileAvatar: View {
         return full.isEmpty ? NSUserName() : full
     }
 
+    @Environment(\.isPicture) private var isPicture
+
     private var initials: String {
+        // README pictures never carry the name of whoever drew them.
+        if isPicture { return "D" }
         let parts = Self.fullName.split(separator: " ").prefix(2)
         return parts.compactMap(\.first).map(String.init).joined().uppercased()
     }
@@ -248,8 +269,8 @@ struct Notice: Identifiable {
                                   title: needsAccess ? "Accessibility permission needed" : "Typing into apps is off",
                                   detail: needsAccess
                                     ? "Allow Dictator in System Settings → Privacy & Security → Accessibility to type into your apps."
-                                    : "macOS Accessibility is separate. Enable Dictator's typing switch to insert at your cursor.",
-                                  action: needsAccess ? "Open Settings" : "Enable typing") { model in
+                                    : "Your dictations stay in Dictator until you turn this on. Then they appear where your cursor is.",
+                                  action: needsAccess ? "Open Settings" : "Turn on typing") { model in
                 if needsAccess {
                     model.requestFunctionKeyAccessibilityAccess()
                     model.openAccessibilitySettings()
@@ -292,14 +313,20 @@ struct Notice: Identifiable {
         if streak >= 2 {
             notices.append(Notice(id: "streak", kind: .milestone, icon: .flame,
                                   title: "\(streak)-day streak",
-                                  detail: "You've dictated every day since \(Calendar.current.date(byAdding: .day, value: 1 - streak, to: Date())?.formatted(.dateTime.weekday(.wide)) ?? "then")."))
+                                  detail: "You've dictated every day since \(Self.streakStart(streak))."))
         }
         if let milestone = [100_000, 50_000, 25_000, 10_000, 5_000, 1_000].first(where: { ledger.totalWords >= $0 }) {
             notices.append(Notice(id: "words", kind: .milestone, icon: .sparkle,
-                                  title: "Past \(milestone.formatted()) words",
-                                  detail: "About \(milestone / 40) minutes of typing at 40 words a minute."))
+                                  title: "You are now \(SpeakerRank.current(words: milestone).title)",
+                                  detail: "Past \(milestone.formatted()) words. That is about \((milestone / 40).formatted()) minutes of typing at 40 words a minute."))
         }
         return notices
+    }
+
+    /// "Thursday" within the week; further back a weekday would name the wrong one, so it's the date.
+    static func streakStart(_ streak: Int, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let first = calendar.date(byAdding: .day, value: 1 - streak, to: now) ?? now
+        return first.formatted(streak <= 7 ? .dateTime.weekday(.wide) : .dateTime.day().month(.wide))
     }
 }
 
@@ -332,8 +359,8 @@ private struct NoticesPopover: View {
                 VStack(spacing: Theme.s2) {
                     Glyph(.check, size: Theme.iconL)
                         .foregroundStyle(Theme.signal)
-                    Text("All quiet").font(.hkCardTitle)
-                    Text("Nothing needs you right now.")
+                    Text("No demands").font(.hkCardTitle)
+                    Text("Everything works. Nothing needs you right now.")
                         .font(.hkCallout)
                         .foregroundStyle(Theme.ink2)
                 }
@@ -407,13 +434,18 @@ private struct ProfilePopover: View {
                 ProfileAvatar(size: 44)
                 VStack(alignment: .leading, spacing: Theme.s0) {
                     Text(ProfileAvatar.fullName).font(.hkHeadline)
-                    Label("Local profile, kept on this Mac", icon: .lock)
-                        .hushIconSize(Theme.iconXS)
+                    Text(SpeakerRank.current(words: ledger.totalWords).title).font(.hkQuote)
+                    Text(SpeakerRank.progress(words: ledger.totalWords))
                         .font(.hkMeta)
-                        .foregroundStyle(Theme.ink2)
+                        .foregroundStyle(Theme.stageInk2)
                 }
+                .lineLimit(1)
+                Spacer(minLength: 0)
             }
             .padding(Theme.s4)
+            .stage { SilkView(pattern: .home) }
+            .accessibilityElement(children: .combine)
+            .padding(Theme.s2)
 
             HStack(spacing: 0) {
                 stat(ledger.totalWords.formatted(), "words")
@@ -436,6 +468,13 @@ private struct ProfilePopover: View {
             RowDivider()
 
             VStack(spacing: Theme.s0) {
+                Label("Local profile, kept on this Mac", icon: .lock)
+                    .hushIconSize(Theme.iconXS)
+                    .font(.hkMeta)
+                    .foregroundStyle(Theme.ink2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Theme.s3)
+                    .padding(.vertical, Theme.s1)
                 link("Vocabulary", .vocabulary) { $0.screen = .personalization }
                 link("Insights", .insights) { $0.screen = .insights }
                 link("Keyboard shortcuts", .keyboard) { _ in showShortcuts() }
@@ -501,14 +540,16 @@ struct KeyboardShortcutsSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
-    private struct Row {
+    private struct Row: Identifiable {
         var icon: HushIcon
         var title: String
         var detail: String
         var keys: [String]
+        var id: String { title }
     }
 
-    private var rows: [Row] {
+    /// Keys that work in every app; the silent capture key belongs to the lab and is listed in Settings.
+    private var everywhere: [Row] {
         let fn = model.dictationShortcut.usesFunctionKey
         let holds = fn || model.dictationCaptureBehavior == .hold
         var rows = [Row(icon: .dictation, title: "Dictate",
@@ -526,14 +567,24 @@ struct KeyboardShortcutsSheet: View {
                 keys: [model.selectedTextEditShortcut.label]),
             Row(icon: .cursor, title: "Paste again", detail: "Types the last output at your cursor",
                 keys: [model.insertion.shortcut.label]),
-            Row(icon: .undo, title: "Undo insertion", detail: "Replaces the original field contents",
+            Row(icon: .undo, title: "Undo insertion", detail: "Puts the field back as it was, right after",
                 keys: [TextInsertionService.undoShortcut.label]),
-            Row(icon: .silent, title: "Silent capture", detail: "Silent Lab: capture one mouthed word",
-                keys: [model.captureShortcut.label]),
-            Row(icon: .sidebar, title: "Hide or show the sidebar", detail: "In this window", keys: ["⌃⌘S"]),
-            Row(icon: .settings, title: "Settings", detail: "Open Dictator's settings", keys: ["⌘,"]),
         ]
         return rows
+    }
+
+    /// Keys for this window only.
+    private var inDictator: [Row] {
+        [
+            Row(icon: .arrowRight, title: "Go to a page", detail: "In sidebar order, from Home to Vocabulary",
+                keys: ["⌘1", "to", "⌘\(ContentView.mainScreens.count)"]),
+            Row(icon: .search, title: "Search", detail: "On Home, Files, Meeting notes, Vocabulary and Settings", keys: ["⌘F"]),
+            Row(icon: .sparkle, title: "Go", detail: "Runs the transform, or transcribes the chosen file", keys: ["⌘↩"]),
+            Row(icon: .files, title: "Transcribe a file", detail: "Choose a recording", keys: ["⌘O"]),
+            Row(icon: .sidebar, title: "Hide or show the sidebar", detail: "More room for the page", keys: ["⌃⌘S"]),
+            Row(icon: .settings, title: "Settings", detail: "Open Dictator’s settings", keys: ["⌘,"]),
+            Row(icon: .keyboard, title: "This list", detail: "Open keyboard shortcuts", keys: ["⌘/"]),
+        ]
     }
 
     var body: some View {
@@ -541,38 +592,22 @@ struct KeyboardShortcutsSheet: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: Theme.s1) {
                     Text("Keyboard shortcuts").font(.hkSheetTitle)
-                    Text("Change them in Settings → Shortcuts.").font(.hkCaption).foregroundStyle(Theme.ink2)
+                    Text("How to give the orders. Change them in Settings → Shortcuts.").font(.hkCaption).foregroundStyle(Theme.ink2)
                 }
                 Spacer()
                 Button("Close", icon: .close) { dismiss() }
                     .buttonStyle(IconButtonStyle())
                     .keyboardShortcut(.cancelAction)
             }
-            VStack(spacing: 0) {
-                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                    HStack(spacing: Theme.s3) {
-                        Glyph(row.icon, size: Theme.iconL)
-                            .foregroundStyle(Theme.ink2)
-                            .frame(width: Theme.iconColumn)
-                        VStack(alignment: .leading, spacing: Theme.s0) {
-                            Text(row.title).font(.hkRowTitle)
-                            Text(row.detail).font(.hkCaption).foregroundStyle(Theme.ink2)
-                        }
-                        Spacer()
-                        HStack(spacing: Theme.s1) {
-                            ForEach(Array(row.keys.enumerated()), id: \.offset) { _, key in
-                                if key == "esc" || key == "fn" { Keycap(glyph: key, size: 12) }
-                                else { KeycapShortcut(label: key, size: 12) }
-                            }
-                        }
-                    }
-                    .padding(.vertical, Theme.s3)
-                    .padding(.horizontal, Theme.rowPaddingH)
-                    .overlay(alignment: .top) { if index > 0 { RowDivider() } }
-                    .reveal(index, distance: Theme.figureGap)
+            // The hub can be as short as 680 pt, so the list scrolls and the buttons stay put.
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.s5) {
+                    group("In any app", everywhere)
+                    group("In Dictator", inDictator)
                 }
             }
-            .background(Theme.well, in: RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxHeight: Theme.shortcutsMaxHeight)
             HStack {
                 Spacer()
                 Button("Open shortcut settings") {
@@ -586,5 +621,37 @@ struct KeyboardShortcutsSheet: View {
         .padding(Theme.cardPaddingL)
         .frame(width: Theme.sheetWidth)
         .background(Theme.sheet)
+    }
+
+    private func group(_ title: String, _ rows: [Row]) -> some View {
+        VStack(alignment: .leading, spacing: Theme.s2) {
+            SectionLabel(title: title)
+            VStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                    HStack(spacing: Theme.s3) {
+                        Glyph(row.icon, size: Theme.iconL)
+                            .foregroundStyle(Theme.ink2)
+                            .frame(width: Theme.iconColumn)
+                        VStack(alignment: .leading, spacing: Theme.s0) {
+                            Text(row.title).font(.hkRowTitle)
+                            Text(row.detail).font(.hkCaption).foregroundStyle(Theme.ink2)
+                        }
+                        Spacer()
+                        HStack(spacing: Theme.s1) {
+                            ForEach(Array(row.keys.enumerated()), id: \.offset) { _, key in
+                                if key == "to" { Text(key).font(.hkCaption).foregroundStyle(Theme.ink2) }
+                                else if key == "esc" || key == "fn" { Keycap(glyph: key, size: 12) }
+                                else { KeycapShortcut(label: key, size: 12) }
+                            }
+                        }
+                    }
+                    .padding(.vertical, Theme.s2)
+                    .padding(.horizontal, Theme.rowPaddingH)
+                    .overlay(alignment: .top) { if index > 0 { RowDivider() } }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .background(Theme.well, in: RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
+        }
     }
 }

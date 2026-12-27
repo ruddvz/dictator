@@ -16,8 +16,12 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     CODE_SIGNING_ALLOWED: NO
-    MARKETING_VERSION: "1.0.0"
+    # Change these two with ./Scripts/version.sh, which keeps CHANGELOG.md in step.
+    MARKETING_VERSION: "2.0.0"
+    DICTATOR_RELEASE_NAME: "Silk"
+    # package-app.sh passes the real ones: the number of commits, and the commit it was built from.
     CURRENT_PROJECT_VERSION: "1"
+    DICTATOR_COMMIT: ""
 targets:
   Dictator:
     type: application
@@ -34,6 +38,8 @@ targets:
         CFBundleDisplayName: Dictator
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        DictatorReleaseName: $(DICTATOR_RELEASE_NAME)
+        DictatorCommit: $(DICTATOR_COMMIT)
         LSApplicationCategoryType: public.app-category.productivity
         NSMotionUsageDescription: Dictator reads processed head motion from compatible headphones for local silent-mouthing experiments.
         NSMicrophoneUsageDescription: Dictator listens only when you start local dictation, meeting notes, or an experiment recording.

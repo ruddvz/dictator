@@ -3,8 +3,7 @@ import AVFoundation
 import Speech
 import SwiftUI
 
-/// Dictator's 60-second first run, as a sheet over the hub: permissions, a mic test drawn with the
-/// breath ribbon, the shortcut as live keycaps, one practice dictation that shows cleanup working,
+/// Dictator's 60-second first run, as a sheet over the hub: permissions, a mic test you can see, the shortcut as live keycaps, one practice dictation that shows cleanup working,
 /// and a closing whisper. No account. Every step can be skipped, and so can the whole tour.
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
@@ -16,23 +15,38 @@ struct OnboardingView: View {
     @State private var movingForward = true
     /// The loudest level the mic test heard, to compare the whisper with.
     @State private var speakingPeak: Float = 0
+    /// The mic test's level, for the stage.
+    @State private var voice = OnboardingVoice()
     private let record = OnboardingRecord()
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            ZStack {
-                stepView(flow.step)
-                    .id(flow.step)
-                    .transition(stepTransition)
+            stage
+            // The hub's own frame, small: a stage, and a sheet of paper over it.
+            VStack(spacing: 0) {
+                ZStack {
+                    stepView(flow.step)
+                        .id(flow.step)
+                        .transition(stepTransition)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .padding(.horizontal, Theme.s6)
+                .padding(.top, Theme.s5)
+                .clipped()
+                footer
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .padding(.horizontal, Theme.s6)
-            .clipped()
-            footer
+            .background {
+                SheetShape().fill(Theme.sheet).shadow(color: Theme.sheetShadow, radius: 22, y: -8)
+            }
         }
         .frame(width: Theme.onboardingSize.width, height: Theme.onboardingSize.height)
-        .background(Theme.sheet)
+        .background(alignment: .top) {
+            StageLight()
+            IsolatedHost {
+                OnboardingSilk(audio: model.audio, voice: voice, isWorking: model.isFinalizingDictation)
+            }
+            .frame(height: Theme.onboardingStageHeight + Theme.s5)
+        }
         .foregroundStyle(Theme.ink)
         .font(.hkBody)
         .tint(Theme.ink)
@@ -51,31 +65,87 @@ struct OnboardingView: View {
 
     // MARK: Chrome
 
-    private var header: some View {
-        HStack(spacing: Theme.s3) {
-            HStack(spacing: Theme.figureGap) {
-                ForEach(OnboardingStep.allCases) { step in
-                    let reached = step.rawValue <= flow.index
-                    Button {
-                        go(to: step)
-                    } label: {
-                        Capsule()
-                            .fill(step == flow.step || flow.completed.contains(step) ? Theme.signal
-                                  : reached ? Theme.ink3 : Theme.hairline)
-                            .frame(width: step == flow.step ? Theme.s5 : Theme.dot, height: Theme.dot)
-                            .contentShape(Rectangle().inset(by: -4))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!(reached || flow.completed.contains(step)))
-                    .accessibilityLabel("\(step.shortName), step \(step.rawValue + 1) of \(flow.count)")
-                    .accessibilityAddTraits(step == flow.step ? .isSelected : [])
-                }
+    /// Every step opens on the stage: the logo, what this step is about, and silk that moves with
+    /// the voice as soon as there is one to hear.
+    private var stage: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Theme.s2) {
+                DictatorMark(height: Theme.brandMark, live: voice.isHeard || model.audio.isRunning,
+                             cursor: Theme.creamHigh, voice: Theme.heroGlow)
+                Text("Dictator").font(.hkCardTitle).tracking(-0.2)
             }
-            .animation(Theme.snappy, value: flow.step)
-            Text("Step \(flow.index + 1) of \(flow.count)")
-                .font(.hkMeta.monospacedDigit())
-                .foregroundStyle(Theme.ink3)
-                .contentTransition(.numericText(value: Double(flow.index)))
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: Theme.s4)
+            VStack(alignment: .leading, spacing: Theme.s2) {
+                Text(flow.step.title)
+                    .font(.hkTitle1)
+                    .tracking(-0.6)
+                    .accessibilityAddTraits(.isHeader)
+                Text(subtitle)
+                    .font(.hkCallout)
+                    .foregroundStyle(Theme.stageInk2)
+                    .frame(maxWidth: Theme.detailWidth, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .id(flow.step)
+            .transition(stepTransition)
+        }
+        .padding(.horizontal, Theme.s6)
+        .padding(.vertical, Theme.s5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: Theme.onboardingStageHeight + Theme.s3)
+        .foregroundStyle(Theme.stageInk)
+        .environment(\.colorScheme, .dark)
+    }
+
+    private var subtitle: String {
+        let key = shortcutPhrase(model)
+        return switch flow.step {
+        case .permissions:
+            "Dictator needs the microphone, Speech Recognition for Apple Speech, and Accessibility to type into other apps."
+        case .micTest:
+            "Say anything at your normal volume and watch it move. Nothing is recorded."
+        case .shortcut:
+            if model.dictationShortcut.usesFunctionKey {
+                "Hold fn (the Globe key) and talk; let go and your words are typed. Double-press fn to talk hands-free."
+            } else if model.dictationCaptureBehavior == .hold {
+                "Hold \(key) and talk; let go and your words are typed."
+            } else {
+                "Press \(key) to start talking, and again to stop."
+            }
+        case .practice:
+            "Click the field, hold \(key) and say the line below, slips and all. Dictator keeps what you meant."
+        case .whisper:
+            "Hold \(key) and whisper, as quietly as you like."
+        }
+    }
+
+    private var steps: some View {
+        HStack(spacing: Theme.figureGap) {
+            ForEach(OnboardingStep.allCases) { step in
+                let reached = step.rawValue <= flow.index
+                Button {
+                    go(to: step)
+                } label: {
+                    Capsule()
+                        .fill(step == flow.step || flow.completed.contains(step) ? Theme.signal
+                              : reached ? Theme.ink3 : Theme.hairline)
+                        .frame(width: step == flow.step ? Theme.s5 : Theme.dot, height: Theme.dot)
+                        .contentShape(Rectangle().inset(by: -4))
+                }
+                .buttonStyle(.plain)
+                .disabled(!(reached || flow.completed.contains(step)))
+                .help(step.shortName)
+                .accessibilityLabel("\(step.shortName), step \(step.rawValue + 1) of \(flow.count)")
+                .accessibilityAddTraits(step == flow.step ? .isSelected : [])
+            }
+        }
+        .animation(Theme.snappy, value: flow.step)
+    }
+
+    private var footer: some View {
+        HStack(spacing: Theme.s2) {
+            steps
             Spacer()
             Button("Skip setup") { skipAll() }
                 .buttonStyle(.plain)
@@ -83,19 +153,11 @@ struct OnboardingView: View {
                 .foregroundStyle(Theme.ink2)
                 .keyboardShortcut(.cancelAction)
                 .help("Close the tour. Reopen it any time from Help → Dictator Setup Tour.")
-        }
-        .padding(.horizontal, Theme.s6)
-        .padding(.top, Theme.s5)
-        .padding(.bottom, Theme.s4)
-    }
-
-    private var footer: some View {
-        HStack(spacing: Theme.s2) {
+                .padding(.trailing, Theme.s2)
             if !flow.isFirst {
                 Button("Back") { move { flow.back() } }
                     .buttonStyle(SecondaryButtonStyle())
             }
-            Spacer()
             if flow.currentStepPassed {
                 Button(flow.continueTitle, icon: flow.isLast ? .check : .arrowRight) { next() }
                     .buttonStyle(PrimaryButtonStyle())
@@ -124,7 +186,7 @@ struct OnboardingView: View {
         let passed: () -> Void = { if !flow.completed.contains(step) { flow.markPassed(step) } }
         switch step {
         case .permissions: PermissionsStep(passed: passed)
-        case .micTest: MicTestStep(speakingPeak: $speakingPeak, passed: passed)
+        case .micTest: MicTestStep(speakingPeak: $speakingPeak, voice: voice, passed: passed)
         case .shortcut: ShortcutStep(passed: passed)
         case .practice: PracticeStep(passed: passed)
         case .whisper: WhisperStep(speakingPeak: speakingPeak, passed: passed)
@@ -169,20 +231,31 @@ struct OnboardingView: View {
 
 // MARK: - Shared pieces
 
-private struct StepHeading: View {
-    var step: OnboardingStep
-    var subtitle: String
+/// What the mic test hears. Its meter is its own, not the dictation one, so the stage above can't
+/// read it from the model.
+@MainActor @Observable
+private final class OnboardingVoice {
+    var level: Float = 0
+    /// Loud enough to be a voice. Changes rarely, so views may read it freely.
+    private(set) var isHeard = false
+
+    func update(_ level: Float) {
+        self.level = level
+        let heard = level > (isHeard ? 0.03 : 0.08)
+        if heard != isHeard { isHeard = heard }
+    }
+}
+
+/// The stage's silk, moved by whichever microphone is on. Reads the levels here and nowhere above.
+private struct OnboardingSilk: View {
+    let audio: AudioService
+    let voice: OnboardingVoice
+    var isWorking: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.s2) {
-            Text(step.title).font(.hkTitle1)
-            Text(subtitle)
-                .font(.hkCallout)
-                .foregroundStyle(Theme.ink2)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.bottom, Theme.s5)
-        .reveal(0)
+        SilkView(pattern: .insights,
+                 energy: SilkView.energy(level: max(voice.level, audio.isRunning ? audio.level : 0)),
+                 isWorking: isWorking)
     }
 }
 
@@ -231,8 +304,6 @@ private struct PermissionsStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            StepHeading(step: .permissions,
-                        subtitle: "Dictator needs microphone access, Speech Recognition for Apple Speech, and Accessibility to type into other apps.")
             VStack(spacing: Theme.s3) {
                 ForEach(Array(OnboardingPermission.allCases.enumerated()), id: \.element) { order, permission in
                     PermissionCard(permission: permission, status: statuses[permission] ?? .notAsked) {
@@ -306,10 +377,18 @@ private struct PermissionCard: View {
     var status: OnboardingPermission.Status
     var perform: () -> Void
 
+    private var icon: HushIcon {
+        switch permission {
+        case .microphone: .mic
+        case .speechRecognition: .waveform
+        case .accessibility: .keyboard
+        }
+    }
+
     var body: some View {
         HStack(alignment: .center, spacing: Theme.s4) {
             // The glyph alone, sage once granted: no circle tile behind it.
-            Glyph(permission == .microphone ? .mic : permission == .speechRecognition ? .waveform : .keyboard, size: Theme.iconL)
+            Glyph(icon, size: Theme.iconL)
                 .foregroundStyle(status == .granted ? Theme.signal : Theme.ink2)
                 .frame(width: Theme.iconXL, height: Theme.iconXL)
             VStack(alignment: .leading, spacing: Theme.s0) {
@@ -351,6 +430,7 @@ private struct PermissionCard: View {
 private struct MicTestStep: View {
     @Environment(AppModel.self) private var model
     @Binding var speakingPeak: Float
+    let voice: OnboardingVoice
     var passed: () -> Void
     /// Its own meter, separate from dictation, so the test never records or transcribes.
     @State private var meter = AudioService()
@@ -360,8 +440,6 @@ private struct MicTestStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            StepHeading(step: .micTest,
-                        subtitle: "Say anything at your normal volume. The ribbon follows your voice. Nothing is recorded.")
             VoiceRibbon(level: meter.level, mode: meter.isRunning ? .live : meter.isStarting ? .waiting : .rest)
                 .reveal(1)
             HStack(spacing: Theme.s2) {
@@ -399,8 +477,10 @@ private struct MicTestStep: View {
             meterStartTask?.cancel()
             meterStartTask = nil
             meter.stop()
+            voice.update(0)
         }
         .onChange(of: meter.level) { _, level in
+            voice.update(level)
             check.ingest(level)
             if check.heardVoice {
                 speakingPeak = max(speakingPeak, check.peak)
@@ -434,7 +514,6 @@ private struct ShortcutStep: View {
         let keycaps = ShortcutKeycaps(model.dictationShortcut)
         let heldByModel = model.dictationShortcutHeld || model.audio.isRunning
         VStack(alignment: .leading, spacing: 0) {
-            StepHeading(step: .shortcut, subtitle: instructions)
             HStack(spacing: Theme.s3) {
                 ForEach(keycaps.caps) { cap in
                     LiveKeycap(glyph: cap.glyph, lit: heldByModel || lit.contains(cap.glyph))
@@ -473,16 +552,6 @@ private struct ShortcutStep: View {
             lit.removeAll()
         }
         .onChange(of: heldByModel) { _, held in if held { pressed() } }
-    }
-
-    private var instructions: String {
-        let key = shortcutPhrase(model)
-        if model.dictationShortcut.usesFunctionKey {
-            return "Hold fn (the Globe key) and talk; let go and your words are typed. Double-press fn to talk hands-free."
-        }
-        return model.dictationCaptureBehavior == .hold
-            ? "Hold \(key) and talk; let go and your words are typed."
-            : "Press \(key) to start talking, and again to stop."
     }
 
     /// Watches keys only while this window is in front; nothing is recorded or kept.
@@ -559,8 +628,6 @@ private struct PracticeStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            StepHeading(step: .practice,
-                        subtitle: "Click the field, hold \(shortcutPhrase(model)) and say the line below, slips and all. Dictator keeps what you meant.")
             Text("“\(CleanupPreview.practicePhrase)”")
                 .font(.hkTitle3)
                 .padding(.bottom, Theme.s3)
@@ -568,7 +635,9 @@ private struct PracticeStep: View {
 
             VStack(alignment: .leading, spacing: Theme.s2) {
                 if model.audio.isRunning || model.isFinalizingDictation {
-                    BreathRibbon(level: model.audio.level, mode: model.audio.isRunning ? .live : .working)
+                    LiveLevel(model.audio) { level in
+                        BreathRibbon(level: level, mode: model.audio.isRunning ? .live : .working)
+                    }
                         .frame(height: Theme.toolbarButton)
                         .transition(.opacity)
                         .accessibilityHidden(true)
@@ -663,15 +732,15 @@ private struct WhisperStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            StepHeading(step: .whisper,
-                        subtitle: "Hold \(shortcutPhrase(model)) and whisper, as quietly as you like:")
             Text("“\(WhisperCheck.phrase)”")
                 .font(.hkTitle2)
                 .padding(.bottom, Theme.s4)
                 .reveal(1)
-            VoiceRibbon(level: model.audio.level,
-                        mode: model.audio.isRunning ? .live : model.isFinalizingDictation ? .working : .rest,
-                        height: Theme.s8)
+            LiveLevel(model.audio) { level in
+                VoiceRibbon(level: level,
+                            mode: model.audio.isRunning ? .live : model.isFinalizingDictation ? .working : .rest,
+                            height: Theme.s8)
+            }
                 .reveal(2)
 
             Group {

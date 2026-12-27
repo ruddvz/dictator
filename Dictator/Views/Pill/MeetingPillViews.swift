@@ -30,6 +30,7 @@ struct MeetingClock: View {
 /// Sits above the pill like the transcript card and stays until it is closed, opened or
 /// replaced, because the note is the point of the meeting.
 struct MeetingResultCard: View {
+    @Environment(\.pillPalette) private var palette
     let note: MeetingNote
     let isDigesting: Bool
     /// The summary was picked from the transcript, without a language model.
@@ -61,9 +62,9 @@ struct MeetingResultCard: View {
         }
         .padding(Theme.s4)
         .frame(width: 340, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous).fill(Theme.paper))
+        .background(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous).fill(palette.cardFill))
         .overlay(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous)
-            .strokeBorder(Theme.hairline, lineWidth: 0.5))
+            .strokeBorder(Theme.pillEdge, lineWidth: 0.5))
         .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
         .onHover { isHovering = $0 }
         .animation(Theme.snappy, value: isDigesting)
@@ -75,7 +76,7 @@ struct MeetingResultCard: View {
         HStack(spacing: Theme.s2) {
             StateIcon(phase: .done)
                 .frame(width: 14, height: 14)
-                .foregroundStyle(Theme.signal)
+                .foregroundStyle(palette.accent)
             Text("Meeting saved")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Theme.ink2)
@@ -92,7 +93,7 @@ struct MeetingResultCard: View {
         if isDigesting {
             HStack(spacing: Theme.s2) {
                 // The same working ribbon as the pill while it transcribes.
-                BreathRibbon(level: 0, mode: .working, tint: Theme.signal)
+                BreathRibbon(level: 0, mode: .working, tint: palette.accent)
                     .frame(width: 34, height: 12)
                 Text("Writing the summary on this Mac…")
                     .font(.system(size: 12, weight: .medium))
@@ -135,7 +136,7 @@ struct MeetingResultCard: View {
             ForEach(Array(items.prefix(Self.shownActionItems).enumerated()), id: \.offset) { _, item in
                 HStack(alignment: .firstTextBaseline, spacing: Theme.s2) {
                     Circle()
-                        .strokeBorder(Theme.signal, lineWidth: 1.2)
+                        .strokeBorder(palette.accent, lineWidth: 1.2)
                         .frame(width: 9, height: 9)
                         .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
                     Text(Self.display(item))
@@ -210,6 +211,7 @@ struct MeetingResultCard: View {
 /// A one-line problem beside the pill: a meeting that couldn't start, or one where nothing was
 /// heard. It closes itself; Open goes to Meeting notes, where the fix is.
 struct MeetingNoticeCard: View {
+    @Environment(\.pillPalette) private var palette
     let message: String
     var onOpen: () -> Void
     var onClose: () -> Void
@@ -219,7 +221,7 @@ struct MeetingNoticeCard: View {
         HStack(spacing: Theme.s2) {
             Image(systemName: "person.2.fill")
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Theme.signal)
+                .foregroundStyle(palette.accent)
             Text(message)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(Theme.ink)
@@ -234,9 +236,9 @@ struct MeetingNoticeCard: View {
         .padding(.horizontal, Theme.s3)
         .padding(.vertical, Theme.s2 + 2)
         .frame(width: 340, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous).fill(Theme.paper))
+        .background(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous).fill(palette.cardFill))
         .overlay(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous)
-            .strokeBorder(Theme.hairline, lineWidth: 0.5))
+            .strokeBorder(Theme.pillEdge, lineWidth: 0.5))
         .shadow(color: .black.opacity(0.3), radius: 8, y: 3)
         .onHover { isHovering = $0 }
         .accessibilityElement(children: .contain)
@@ -245,6 +247,7 @@ struct MeetingNoticeCard: View {
 
 /// Compact actions on the pill's cards: filled sage for the one main action, outlined otherwise.
 struct CardOutlineButtonStyle: ButtonStyle {
+    @Environment(\.pillPalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var prominent = false
     @State private var hovering = false
@@ -257,7 +260,7 @@ struct CardOutlineButtonStyle: ButtonStyle {
             .fixedSize()
             .padding(.horizontal, Theme.s3)
             .frame(height: 26)
-            .background(Capsule().fill(prominent ? Theme.signal.opacity(hovering ? 0.88 : 1)
+            .background(Capsule().fill(prominent ? palette.accent.opacity(hovering ? 0.88 : 1)
                                        : Theme.ink.opacity(hovering ? 0.12 : 0.06)))
             .overlay(Capsule().strokeBorder(Theme.ink.opacity(prominent ? 0 : 0.18), lineWidth: 0.5))
             .contentShape(Capsule())

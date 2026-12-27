@@ -50,7 +50,18 @@ say "Creating a local signing identity (first run only)"
 say "Building Dictator (this takes a few minutes the first time)"
 ./Scripts/package-app.sh
 
-say "Installing to /Applications"
+# "2.0.0 (212, 755c6dc)" for an app bundle; the commit is missing from builds before 2.0.
+version_of() {
+  local plist="$1/Contents/Info.plist" short build commit
+  short="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist" 2>/dev/null)" || return 0
+  build="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist" 2>/dev/null || true)"
+  commit="$(/usr/libexec/PlistBuddy -c 'Print :DictatorCommit' "$plist" 2>/dev/null || true)"
+  echo "$short ($build${commit:+, $commit})"
+}
+previous="$(version_of /Applications/Dictator.app)"
+installed="$(version_of dist/Dictator.app)"
+
+say "Installing to /Applications: ${previous:+$previous → }$installed"
 if pgrep -x Dictator >/dev/null 2>&1; then
   killall Dictator 2>/dev/null || true
   sleep 1
@@ -62,9 +73,10 @@ codesign --verify --deep --strict /Applications/Dictator.app || fail "The instal
 say "Opening Dictator"
 open /Applications/Dictator.app
 
+printf '\nDictator %s is installed. Settings → About shows the same version.\n' "$installed"
 cat <<'MSG'
 
-Dictator is installed. First launch:
+First launch:
   1. Allow Microphone and Speech Recognition when macOS asks.
   2. Open System Settings → Privacy & Security → Accessibility and switch Dictator on.
      (This is what lets the fn key start dictation and lets Dictator type into other apps.)

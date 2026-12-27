@@ -5,6 +5,8 @@ The root [README](../README.md) is the product overview and first-run guide. Thi
 ## Using Dictator
 
 - [Personal data and backups](PERSONAL_DATA_BACKUP.md) — where Dictator stores transcripts and how to back them up or clear them.
+- [Checking 2.0 on a Mac](CHECK_ON_MAC.md): everything to build, look at and try before the release.
+- [Changelog](../CHANGELOG.md): what changed in each version.
 - [Testing protocol](TESTING_PROTOCOL.md) — checks for dictation, permissions, insertion, files, and meeting capture.
 
 ## Understanding the project

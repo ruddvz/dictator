@@ -28,9 +28,16 @@ struct DictatorApp: App {
                 .frame(minWidth: 980, minHeight: 680)
         }
         .windowStyle(.hiddenTitleBar)
+        .defaultSize(Theme.windowSize)
         .windowResizability(.contentMinSize)
         .commands {
+            HubCommands(model: appDelegate.model)
             CommandGroup(after: .help) {
+                Button("Keyboard Shortcuts") {
+                    appDelegate.model.openMainWindow?()
+                    appDelegate.model.showsShortcuts = true
+                }
+                .keyboardShortcut("/")
                 Button("Dictator Setup Tour…") { appDelegate.model.openOnboarding() }
             }
         }
@@ -41,6 +48,37 @@ struct DictatorApp: App {
             MenuBarLabel(model: appDelegate.model)
         }
         .menuBarExtraStyle(.menu)
+    }
+}
+
+/// The menu bar's own commands: Settings on ⌘, from anywhere in the app, a file to transcribe on
+/// ⌘O, and the pages on ⌘1 to ⌘7. New Window is gone, as Dictator has one window.
+private struct HubCommands: Commands {
+    let model: AppModel
+
+    var body: some Commands {
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") { show(.settings) }
+                .keyboardShortcut(",")
+        }
+        CommandGroup(replacing: .newItem) {
+            Button("Transcribe a File…") {
+                show(.files)
+                model.wantsFileChooser = true
+            }
+            .keyboardShortcut("o")
+        }
+        CommandMenu("Go") {
+            ForEach(Array(ContentView.mainScreens.enumerated()), id: \.element) { index, screen in
+                Button(screen.sidebarTitle) { show(screen) }
+                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+            }
+        }
+    }
+
+    private func show(_ screen: AppModel.Screen) {
+        model.screen = screen
+        model.openMainWindow?()
     }
 }
 
@@ -126,21 +164,11 @@ private struct MenuBarLabel: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        HStack(spacing: 3) {
-            // Meetings record through their own audio service, so check them too.
-            let isLive = model.audio.isRunning || model.meetingNotes.isCapturing
-            Image(isLive ? "DictatorMenuBarLive" : "DictatorMenuBar")
-            if isLive {
-                Circle()
-                    .fill(Theme.signal)
-                    .frame(width: 5, height: 5)
-            } else if model.isFinalizingDictation || model.transcriber.isFinalizing {
-                Circle()
-                    .fill(Theme.finishing)
-                    .frame(width: 5, height: 5)
-            }
-        }
-        .accessibilityLabel("Dictator")
+        // A menu bar item shows one picture and nothing else, so the state is in the picture. The
+        // level is read only while listening, and only as one of a few sizes.
+        let state = MenuBarState.current(model)
+        Image(nsImage: MenuBarIcon.image(state, step: state == .listening ? MenuBarIcon.step(level: model.audio.level) : 0))
+        .accessibilityLabel(state == .ready ? "Dictator" : "Dictator, \(state.title())")
         .task {
             model.openMainWindow = {
                 model.isHubWindowOpen = true
@@ -168,9 +196,8 @@ private struct DictatorMenu: View {
         let meetingBusy = model.meetingNotes.isStarting || model.meetingNotes.isFinalizing
         let lastText = model.transcriber.text.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        // 1. Status line first
-        Text(statusLine)
-            .font(.caption)
+        // 1. The card: what Dictator is doing, or how to start. A click opens the window.
+        card
 
         Divider()
 
@@ -198,8 +225,23 @@ private struct DictatorMenu: View {
 
         Divider()
 
-        // 3. Submenus: Microphone, Language, Engine
-        Menu("Microphone") {
+        if !lastText.isEmpty {
+            Section("Last Dictation") {
+                Button("Paste Again") {
+                    Task { await model.pasteLastDictationAgain() }
+                }
+                Button("Copy") {
+                    model.copyDictationText()
+                }
+                Button("Correct Last Dictation…") {
+                    model.correctLastDictation()
+                }
+            }
+            Divider()
+        }
+
+        // 3. Submenus, each with its current choice in the title
+        Menu("Microphone: \(microphoneName)") {
             Picker("Microphone", selection: Binding(get: { model.audio.selectedDeviceID },
                                                     set: { model.audio.selectedDeviceID = $0 })) {
                 Text("System default").tag(AudioDeviceID?.none)
@@ -211,7 +253,7 @@ private struct DictatorMenu: View {
         }
         .disabled(model.audio.isRunning || model.audio.isStarting)
 
-        Menu("Language") {
+        Menu("Language: \(languageName)") {
             Picker("Language", selection: $model.dictationLanguage) {
                 if model.dictationEngine == .whisperKit {
                     Text(DictationLanguage.autoDetect.name).tag(DictationLanguage.autoIdentifier)
@@ -230,7 +272,7 @@ private struct DictatorMenu: View {
             }
         }
 
-        Menu("Engine") {
+        Menu("Engine: \(model.dictationEngine == .parakeet ? "Parakeet" : "Apple Speech")") {
             Picker("Engine", selection: $model.dictationEngine) {
                 Text("Apple Speech").tag(DictationEngine.appleSpeech)
                 if model.parakeet.isDownloaded {
@@ -262,6 +304,7 @@ private struct DictatorMenu: View {
 
         Button("Transcribe a File…") {
             model.screen = .files
+            model.wantsFileChooser = true
             model.openMainWindow?()
             NSApp.activate(ignoringOtherApps: true)
         }
@@ -270,23 +313,6 @@ private struct DictatorMenu: View {
             Button("Recover Last Recording") {
                 Task { await model.recoverLastRecording() }
             }
-        }
-
-        Menu("Last Dictation") {
-            Button("Copy") {
-                model.copyDictationText()
-            }
-            .disabled(lastText.isEmpty)
-
-            Button("Paste Again") {
-                Task { await model.pasteLastDictationAgain() }
-            }
-            .disabled(lastText.isEmpty)
-
-            Button("Correct Last Dictation…") {
-                model.correctLastDictation()
-            }
-            .disabled(lastText.isEmpty && model.dictationHistory.isEmpty)
         }
 
         Divider()
@@ -323,22 +349,39 @@ private struct DictatorMenu: View {
             .keyboardShortcut("q")
     }
 
-    private var statusLine: String {
-        if model.meetingNotes.isCapturing { return "Recording a meeting" }
-        if model.meetingNotes.isFinalizing { return "Saving meeting…" }
-        if model.audio.isRunning { return "Listening…" }
-        if model.isFinalizingDictation || model.transcriber.isFinalizing {
-            return "Transcribing…"
+    @ViewBuilder
+    private var card: some View {
+        let state = MenuBarState.current(model)
+        let today = model.usageLedger.days[UsageLedger.key(for: Date())]?.words ?? 0
+        let content = MenuCard.Content(state: state, title: state.title(),
+                                       detail: state.detail(instruction: instruction), words: today)
+        Button {
+            model.screen = state == .meeting || state == .savingMeeting ? .meetings : .dictation
+            model.openMainWindow?()
+            NSApp.activate(ignoringOtherApps: true)
+        } label: {
+            if let image = MenuCard.image(content) {
+                // Inside text, as macOS 27 hides a menu item's image and the card was blank.
+                Text(Image(nsImage: image))
+            } else {
+                Text("\(content.title) \(content.detail)")
+            }
         }
-        if model.isStartingDictation || model.audio.isStarting {
-            return "Opening microphone…"
-        }
-        if model.isShortcutsPaused {
-            return "Shortcuts paused"
-        }
-        if model.dictationShortcutNeedsAttention {
-            return model.dictationShortcutStatus
-        }
-        return "Dictator · Ready"
+        .accessibilityLabel(content.spoken)
+    }
+
+    /// "Hold fn and talk", with whatever the key is.
+    private var instruction: String {
+        let holds = model.dictationShortcut.usesFunctionKey || model.dictationCaptureBehavior == .hold
+        return "\(holds ? "Hold" : "Press") \(model.dictationShortcut.label) and talk"
+    }
+
+    private var microphoneName: String {
+        guard let id = model.audio.selectedDeviceID else { return "System default" }
+        return model.audio.devices.first { $0.id == id }?.name ?? "System default"
+    }
+
+    private var languageName: String {
+        DictationLanguage.onDevice.first { $0.identifier == model.dictationLanguage }?.name ?? model.dictationLanguage
     }
 }

@@ -66,3 +66,17 @@ _2026-11-02. Sources: the user's screenshots of Dictator (idle, recording) and W
 **Still open**
 
 - A long-session warning. Dictator has no recording limit; Retry stops being available after 5 minutes because longer audio is not kept, which the pill doesn't say.
+
+## The Silk pill (2026-12-27)
+
+The ribbon sat in the middle of a black capsule like a level meter in a box. Three directions were drawn from the app's own maths and compared in every state:
+
+| Direction | Idea | Verdict |
+| --- | --- | --- |
+| **Silk** | The capsule is a small stage and the silk fills it, leaving the cursor. | Chosen. The voice is the largest thing on the pill, and it is the logo. |
+| Contour | The outline itself swells with the voice. | Lumpy. The controls lose their even margin, and the shape is hard to read on a busy window. |
+| Dictated line | The last few words, written at the cursor. | Handsome, but 260 pt wide, and it pulls the eye off the text you are writing. |
+
+What it costs: the recording pill grew from 122 × 28 to 152 × 36. In return ×, ✓ and ■ are 24 pt targets instead of 20, and the voice has about three times the room. If it feels large in use, `Metrics.height` and the widths beside it are the only numbers to change.
+
+**Then all of them.** Each direction suits someone, so all three ship, and so does the first pill, as OG. Black and white is a separate switch, for people who want no colour on screen whichever style they use. Silk is the default. Contour was redrawn first: three lobes made it lumpy, and it now has one swell and calm ends. Dictated line stays at Silk's size until there is a word to show.

@@ -1,12 +1,14 @@
 import CoreAudio
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// Settings, laid out like Wispr Flow's: a section list on the left and grouped rows
-/// (label, one-line description, right-aligned control) on the right.
+/// Settings: search on the stage, a section list down the left of the sheet, and rows (label,
+/// one-line description, control at the right) straight on the paper beside it.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage("settingsSection") private var section: Section = .dictation
+    @State private var query = ""
 
     /// Short sections, so none scrolls for screens. "General" was split into the first five;
     /// a saved "General" falls back to Dictation.
@@ -42,30 +44,42 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        // The title and section nav stay put; only the section's content scrolls, so the nav is
-        // always in reach.
-        PageColumn {
-            PageHeader(title: "Settings")
-
-            HStack(alignment: .top, spacing: Theme.s6) {
-                SettingsNav(section: $section)
+        HubPage(.settings) {
+            StageHeader("Settings", subtitle: "How Dictator listens, writes and looks. Everything stays on this Mac.") {
+                SearchField(prompt: "Search settings", text: $query, onClose: query.isEmpty ? nil : { query = "" },
+                            isOnStage: true)
+                    .onSubmit { if let first = SettingsIndex.matches(query).first { open(first) } }
+            }
+        } content: {
+            // The section list stays put; only the section's content scrolls, so the list is always in reach.
+            HStack(alignment: .top, spacing: 0) {
+                SettingsNav(section: $section) { query = "" }
                     .frame(width: Theme.settingsNavWidth)
+                    .padding(.top, Theme.sheetTop)
+                    .padding(.trailing, Theme.splitGap - Theme.pageGutter)
                 ScrollView {
                     VStack(alignment: .leading, spacing: Theme.s6) {
-                        switch section {
-                        case .dictation: DictationSettings()
-                        case .shortcuts: ShortcutSettings()
-                        case .cleanup: CleanupSettings()
-                        case .system: SystemSettings()
-                        case .appearance: AppearanceSettings()
-                        case .insertion: InsertionSettings()
-                        case .data: DataSettings()
-                        case .about: AboutSettings()
+                        if isSearching {
+                            SettingsResults(query: query, open: open)
+                        } else {
+                            switch section {
+                            case .dictation: DictationSettings()
+                            case .shortcuts: ShortcutSettings()
+                            case .cleanup: CleanupSettings()
+                            case .system: SystemSettings()
+                            case .appearance: AppearanceSettings()
+                            case .insertion: InsertionSettings()
+                            case .data: DataSettings()
+                            case .about: AboutSettings()
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.bottom, Theme.pageBottom)
-                    .id(section)
+                    // Room inside the scroll view, so hover fills and shadows aren't cut at its sides.
+                    .padding(.horizontal, Theme.pageGutter)
+                    .padding(.top, Theme.sheetTop - Theme.s1)
+                    .padding(.bottom, Theme.s7)
+                    .id(isSearching ? "search" : section.rawValue)
                     // The old section leaves almost at once, so two forms never overlap mid-fade;
                     // the new one settles in from just below.
                     .transition(.asymmetric(
@@ -74,14 +88,25 @@ struct SettingsView: View {
                 }
                 .scrollIndicators(.automatic)
             }
+            .padding(.leading, Theme.pageGutter)
+            .frame(maxWidth: Theme.homeWidth + 2 * Theme.pageGutter)
             .animation(Theme.snappy, value: section)
+            .animation(Theme.snappy, value: isSearching)
         }
-        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private var isSearching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    private func open(_ entry: SettingsIndex.Entry) {
+        section = entry.section
+        query = ""
     }
 }
 
 private struct SettingsNav: View {
     @Binding var section: SettingsView.Section
+    /// Also called for the section already open, which is how a search over it ends.
+    var onChoose: () -> Void
     @State private var hovered: SettingsView.Section?
     @Namespace private var selection
 
@@ -91,30 +116,20 @@ private struct SettingsNav: View {
                 let selected = item == section
                 Button {
                     withAnimation(Theme.snappy) { section = item }
+                    onChoose()
                 } label: {
-                    HStack(spacing: Theme.s3) {
-                        Glyph(item.icon, size: Theme.iconL)
-                            .frame(width: Theme.iconColumn)
-                            .foregroundStyle(selected || hovered == item ? Theme.ink : Theme.ink2)
-                            .hushIconActive(selected)
-                            .hushIconHover(hovered == item)
-                        Text(item.title)
-                            .font(.hkNav.weight(selected ? .medium : .regular))
-                            .foregroundStyle(Theme.ink)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, Theme.s3)
-                    .frame(height: Theme.sidebarRow)
-                    .background {
-                        if selected {
-                            RoundedRectangle(cornerRadius: Theme.r3, style: .continuous)
-                                .fill(Theme.selection)
-                                .matchedGeometryEffect(id: "selection", in: selection)
-                        } else if hovered == item {
-                            RoundedRectangle(cornerRadius: Theme.r3, style: .continuous)
-                                .fill(Theme.hover)
+                    Text(item.title)
+                        .font(.hkNav.weight(selected ? .medium : .regular))
+                        .foregroundStyle(selected || hovered == item ? Theme.ink : Theme.ink2)
+                        .frame(maxWidth: .infinity, minHeight: Theme.sidebarRow, alignment: .leading)
+                        .overlay(alignment: .leading) {
+                            if selected {
+                                // It hangs in the margin, so the names keep the page's edge.
+                                CursorBar(isLit: false)
+                                    .matchedGeometryEffect(id: "selection", in: selection)
+                                    .offset(x: -Theme.s4)
+                            }
                         }
-                    }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
@@ -392,8 +407,8 @@ private struct CleanupSettings: View {
             }
             SettingsRow(title: "Use nearby text for names",
                         detail: model.usesNearbyTextHints
-                            ? "Reads a small slice around the cursor in supported text fields, extracts name-like terms, then discards the slice. \(model.insertion.contextAccessStatus)"
-                            : "Optional. Reads supported text fields near the cursor to help recognize names, then discards the text.") {
+                            ? "Reads a few words around the cursor for names, then forgets them. \(model.insertion.contextAccessStatus)"
+                            : "Reads a few words around the cursor to spell names right, then forgets them.") {
                 RowToggle(isOn: $model.usesNearbyTextHints, label: "Use nearby text hints")
             }
             if model.usesNearbyTextHints {
@@ -451,14 +466,26 @@ private struct SystemSettings: View {
 // MARK: - Appearance
 
 private struct AppearanceSettings: View {
+    @Environment(AppModel.self) private var model
     @AppStorage(AppearancePreference.storageKey) private var appearance: AppearancePreference = .light
 
     var body: some View {
+        @Bindable var model = model
         SettingsGroup(title: "Appearance") {
             SettingsRow(title: "Theme", detail: "Fog by day, deep sage at night.") {
                 MenuPicker(selection: $appearance,
                            options: AppearancePreference.allCases.map { ($0, $0.rawValue) })
             }
+        }
+        PageSection("Dictation bar style", subtitle: "How your voice looks while you talk. Point at one to see it move.") {
+            HStack(spacing: Theme.controlGap) {
+                Text("Black and white")
+                    .font(.hkCallout)
+                    .foregroundStyle(Theme.ink)
+                RowToggle(isOn: $model.pillIsBlackAndWhite, label: "Black and white dictation bar")
+            }
+        } content: {
+            PillStylePicker(selection: $model.pillStyle, blackAndWhite: model.pillIsBlackAndWhite)
         }
     }
 }
@@ -488,16 +515,16 @@ private struct InsertionSettings: View {
         if !insertion.accessibilityAvailable {
             VStack(alignment: .leading, spacing: Theme.s2) {
                 HStack(spacing: Theme.s2) {
-                    Glyph(.warning, size: Theme.iconS)
+                    Glyph(.warning, size: Theme.iconM)
                         .foregroundStyle(Theme.danger)
-                    Text("Accessibility permission required")
+                    Text("Dictator needs Accessibility access")
                         .font(.hkHeadline)
                         .foregroundStyle(Theme.ink)
                 }
-                Text("macOS requires Accessibility access so Dictator can type and paste text where your cursor is.")
+                Text("macOS asks for this before any app can type where your cursor is.")
                     .font(.hkBody)
                     .foregroundStyle(Theme.ink2)
-                Text("macOS grants this permission to a specific app copy. If Dictator is already listed, toggle it off and on, or remove it with “−” and re-add this copy with “+”: \(Bundle.main.bundleURL.path)")
+                Text("Already listed? Turn it off and on again, or remove it with “−” and add this copy with “+”: \(Bundle.main.bundleURL.path)")
                     .font(.hkCaption)
                     .foregroundStyle(Theme.ink3)
                     .textSelection(.enabled)
@@ -530,13 +557,13 @@ private struct InsertionSettings: View {
             SettingsRow(title: "Type where your cursor is", detail: "Dictation goes straight into the text box you’re in.") {
                 RowToggle(isOn: enabled, label: "Type into the focused field")
             }
-            SettingsRow(title: "Paste fallback", detail: "When a web browser or Electron editor hides its controls, Dictator pastes automatically with ⌘V.") {
+            SettingsRow(title: "Paste fallback", detail: "Some apps, like browsers and VS Code, don’t accept typed text. Dictator pastes there with ⌘V instead.") {
                 RowToggle(isOn: $insertion.allowsPasteFallback, label: "Paste fallback")
             }
             .disabled(!insertion.isEnabled)
             .opacity(insertion.isEnabled ? 1 : 0.5)
             SettingsRow(title: "Type as you speak",
-                        detail: "Each phrase goes in once it settles, in fields Dictator can read back, like TextEdit and Notes. Elsewhere, and with Parakeet or Code mode, text arrives at the end. Typed phrases aren’t changed later, so cleanup works phrase by phrase.") {
+                        detail: "Phrases go in as you finish them, in apps like TextEdit and Notes. Elsewhere, and with Parakeet or Code mode, the text arrives at the end.") {
                 RowToggle(isOn: $model.typesWhileSpeaking, label: "Type as you speak")
             }
             .disabled(!insertion.isEnabled)
@@ -670,7 +697,7 @@ private struct PrivacyPromise: View {
                 .hushIconSize(Theme.iconXL)
                 .foregroundStyle(Theme.signal)
                 .frame(width: Theme.s7, height: Theme.s7)
-                .background(Theme.sheet, in: RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
+                .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
             VStack(alignment: .leading, spacing: Theme.s1) {
                 Text("Nothing leaves this Mac")
                     .font(.hkTitle3)
@@ -697,14 +724,8 @@ private struct AboutSettings: View {
     ]
 
     var body: some View {
-        SettingsGroup(title: "Dictator", footer: status) {
-            SettingsRow(title: "Version", detail: "Private, on-device dictation and silent input.") {
-                // Same column as the Open buttons below, so the value sits where their labels do.
-                Text(version)
-                    .font(.hkControl.monospacedDigit())
-                    .foregroundStyle(Theme.ink2)
-                    .frame(minWidth: Theme.buttonMinWidth)
-            }
+        nameplate
+        SettingsGroup(title: "Notices", footer: status) {
             ForEach(documents, id: \.name) { item in
                 SettingsRow(title: item.title, detail: item.detail) {
                     Button("Open") { open(item.name, item.ext) }
@@ -714,11 +735,27 @@ private struct AboutSettings: View {
         }
     }
 
-    private var version: String {
-        let info = Bundle.main.infoDictionary
-        let short = info?["CFBundleShortVersionString"] as? String ?? "–"
-        let build = info?["CFBundleVersion"] as? String ?? ""
-        return build.isEmpty ? short : "\(short) (\(build))"
+    /// The logo on its stage, with the version under it.
+    private var nameplate: some View {
+        HStack(spacing: Theme.s5) {
+            DictatorMark(height: Theme.s8, cursor: Theme.creamHigh, voice: Theme.heroGlow)
+            VStack(alignment: .leading, spacing: Theme.s1) {
+                Text("Dictator")
+                    .font(.hkStageTitle)
+                    .tracking(-0.8)
+                Text(Wording.tagline)
+                    .font(.hkQuote)
+                Text(AppVersion.current.line)
+                    .font(.hkCallout.monospacedDigit())
+                    .foregroundStyle(Theme.stageInk2)
+                    .textSelection(.enabled)
+            }
+            .fixedSize()
+            Spacer(minLength: 0)
+        }
+        .padding(Theme.stagePadding)
+        .stage { SilkView(pattern: .home) }
+        .accessibilityElement(children: .combine)
     }
 
     private func open(_ name: String, _ fileExtension: String) {
@@ -727,6 +764,61 @@ private struct AboutSettings: View {
             return
         }
         status = NSWorkspace.shared.open(url) ? nil : "macOS could not open this document."
+    }
+}
+
+/// An app a profile can be made for.
+private struct PickableApp: Identifiable {
+    var name: String
+    var bundleIdentifier: String
+    var id: String { DictationAppProfile.normalizedBundleIdentifier(bundleIdentifier) }
+
+    /// The apps with a window or Dock icon right now, except Dictator.
+    static func running() -> [PickableApp] {
+        var seen = Set<String>()
+        return NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular && $0.processIdentifier != NSRunningApplication.current.processIdentifier }
+            .compactMap { app -> PickableApp? in
+                guard let name = app.localizedName, let identifier = app.bundleIdentifier,
+                      DictationAppProfile.isValidBundleIdentifier(identifier) else { return nil }
+                return PickableApp(name: name, bundleIdentifier: identifier)
+            }
+            .filter { seen.insert($0.id).inserted }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// An open panel on the Applications folder; nil when cancelled or the app has no identifier.
+    @MainActor static func chooseFromDisk() -> PickableApp? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.application]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose"
+        panel.message = "Choose the app this profile is for."
+        guard panel.runModal() == .OK, let url = panel.url, let bundle = Bundle(url: url),
+              let identifier = bundle.bundleIdentifier,
+              DictationAppProfile.isValidBundleIdentifier(identifier) else { return nil }
+        let name = bundle.infoDictionary?["CFBundleDisplayName"] as? String
+            ?? bundle.infoDictionary?["CFBundleName"] as? String
+            ?? url.deletingPathExtension().lastPathComponent
+        return PickableApp(name: name, bundleIdentifier: identifier)
+    }
+}
+
+/// An installed app's own icon, or a quiet window glyph when the app isn't on this Mac.
+private struct AppIcon: View {
+    var bundleIdentifier: String
+
+    var body: some View {
+        Group {
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().scaledToFit()
+            } else {
+                Glyph(.window, size: Theme.iconL).foregroundStyle(Theme.ink3)
+            }
+        }
+        .frame(width: Theme.iconXL, height: Theme.iconXL)
+        .accessibilityHidden(true)
     }
 }
 
@@ -754,12 +846,6 @@ private struct DictationAppProfilesEditor: View {
         }
     }
 
-    private struct CommonApp: Identifiable {
-        var name: String
-        var bundleIdentifier: String
-        var id: String { bundleIdentifier }
-    }
-
     @Environment(AppModel.self) private var model
     @State private var appName = ""
     @State private var bundleIdentifier = ""
@@ -775,8 +861,10 @@ private struct DictationAppProfilesEditor: View {
     @State private var editingIdentifier: String?
     @State private var showsOverrides = false
     @State private var status = ""
+    @State private var statusIsProblem = false
+    @State private var deleted: DictationAppProfile?
 
-    private let commonApps: [CommonApp] = [
+    private let commonApps: [PickableApp] = [
         .init(name: "Mail", bundleIdentifier: "com.apple.mail"),
         .init(name: "Messages", bundleIdentifier: "com.apple.MobileSMS"),
         .init(name: "Slack", bundleIdentifier: "com.tinyspeck.slackmacgap"),
@@ -788,19 +876,30 @@ private struct DictationAppProfilesEditor: View {
     ]
 
     var body: some View {
-        GroupRow {
-            Text("\(model.dictationAppProfiles.count) of \(DictatorPersonalDataBackup.maximumAppProfiles) profiles, included in personal data backups")
-                .font(.hkCaption)
-                .foregroundStyle(Theme.ink2)
+        if let deleted {
+            GroupRow {
+                UndoBar(message: "\(deleted.appName) profile deleted", hint: "Put this profile back",
+                        onUndo: {
+                            model.dictationAppProfiles = DictationAppProfile.upserting(deleted, into: model.dictationAppProfiles)
+                            self.deleted = nil
+                        },
+                        onExpire: { self.deleted = nil })
+                    .id(deleted.id)
+            }
         }
         ForEach(model.dictationAppProfiles) { profile in
-            SettingsRow(title: profile.appName, detail: "\(profile.mode.rawValue), \(profile.bundleIdentifier)") {
+            SettingsRow(title: profile.appName, detail: summary(of: profile)) {
                 HStack(spacing: Theme.s0) {
+                    AppIcon(bundleIdentifier: profile.bundleIdentifier)
+                        .padding(.trailing, Theme.s2)
                     Button("Edit", icon: .edit) { load(profile) }
                         .buttonStyle(IconButtonStyle())
                         .help("Edit \(profile.appName) profile")
                     Button("Delete", icon: .trash) {
-                        model.deleteDictationAppProfile(bundleIdentifier: profile.bundleIdentifier)
+                        withAnimation(Theme.gentle) {
+                            model.deleteDictationAppProfile(bundleIdentifier: profile.bundleIdentifier)
+                            deleted = profile
+                        }
                         if editingIdentifier == profile.id { resetForm() }
                     }
                     .buttonStyle(IconButtonStyle())
@@ -809,22 +908,19 @@ private struct DictationAppProfilesEditor: View {
             }
         }
         GroupRow {
-            HStack(spacing: Theme.s2) {
-                field("App name", text: $appName)
-                Menu {
-                    ForEach(commonApps) { app in
-                        Button(app.name) { appName = app.name; bundleIdentifier = app.bundleIdentifier }
-                    }
-                } label: {
-                    Label("Common apps", icon: .grid)
-                        .labelStyle(.titleAndIcon)
+            HStack(spacing: Theme.s3) {
+                if !bundleIdentifier.isEmpty {
+                    AppIcon(bundleIdentifier: bundleIdentifier)
+                    Text(appName)
+                        .font(.hkRowTitle)
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(1)
+                        .help(bundleIdentifier)
                 }
-                .menuStyle(.button)
-                .buttonStyle(SecondaryButtonStyle())
-                .fixedSize()
-                .disabled(editingIdentifier != nil)
+                appMenu
+                    .disabled(editingIdentifier != nil)
+                Spacer(minLength: 0)
             }
-            field("Bundle identifier, e.g. com.apple.mail", text: $bundleIdentifier)
             HStack(spacing: Theme.s2) {
                 MenuPicker(selection: $mode,
                            options: DictationMode.allCases.filter { $0 != .automatic }.map { ($0, $0.rawValue) },
@@ -906,10 +1002,70 @@ private struct DictationAppProfilesEditor: View {
                         .buttonStyle(SecondaryButtonStyle())
                 }
                 if !status.isEmpty {
-                    Text(status).font(.hkCaption).foregroundStyle(Theme.ink2)
+                    Text(status)
+                        .font(.hkCaption)
+                        .foregroundStyle(statusIsProblem ? Theme.danger : Theme.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
+    }
+
+    /// Pick the app instead of typing its bundle identifier: what's open now, other apps people
+    /// often want a profile for, or any app on disk.
+    private var appMenu: some View {
+        Menu {
+            let running = PickableApp.running()
+            Section("Open now") {
+                ForEach(running) { app in Button(app.name) { choose(app) } }
+            }
+            let others = commonApps.filter { app in
+                !running.contains { $0.id == app.id }
+                    && NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleIdentifier) != nil
+            }
+            if !others.isEmpty {
+                Section("Also on this Mac") {
+                    ForEach(others) { app in Button(app.name) { choose(app) } }
+                }
+            }
+            Divider()
+            Button("Choose another app…") {
+                if let app = PickableApp.chooseFromDisk() { choose(app) }
+            }
+        } label: {
+            Label(bundleIdentifier.isEmpty ? "Choose an app" : "Change", icon: .grid)
+                .labelStyle(.titleAndIcon)
+        }
+        .menuStyle(.button)
+        .buttonStyle(SecondaryButtonStyle())
+        .fixedSize()
+        .accessibilityLabel(bundleIdentifier.isEmpty ? "Choose an app" : "Change app, now \(appName)")
+    }
+
+    /// Picking an app that already has a profile opens that profile, so saving can't replace it unseen.
+    private func choose(_ app: PickableApp) {
+        if editingIdentifier == nil,
+           let existing = DictationAppProfile.profile(for: app.bundleIdentifier, in: model.dictationAppProfiles) {
+            load(existing)
+            return
+        }
+        appName = String(app.name.prefix(80))
+        bundleIdentifier = app.bundleIdentifier
+        status = ""
+    }
+
+    /// "Email · 3 extra words · own snippets": what the profile changes, in plain words.
+    private func summary(of profile: DictationAppProfile) -> String {
+        var parts = [profile.mode.rawValue]
+        if let identifier = profile.languageIdentifier {
+            parts.append(DictationLanguage.onDevice.first { $0.identifier == identifier }?.name ?? identifier)
+        }
+        let words = DictationVocabulary.terms(from: profile.vocabulary).count
+        if words > 0 { parts.append("\(words) extra word\(words == 1 ? "" : "s")") }
+        if profile.snippets != nil { parts.append("own snippets") }
+        if profile.correctionRules != nil { parts.append("own corrections") }
+        if let cleans = profile.cleansFillers { parts.append(cleans ? "removes fillers" : "keeps fillers") }
+        return parts.joined(separator: " · ")
     }
 
     private func field(_ prompt: String, text: Binding<String>) -> some View {
@@ -918,7 +1074,7 @@ private struct DictationAppProfilesEditor: View {
             .font(.hkBody)
             .padding(.horizontal, Theme.s3)
             .frame(height: Theme.controlHeight)
-            .background(Theme.sheet, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous)
                 .strokeBorder(Theme.hairline, lineWidth: Theme.hairlineWidth))
     }
@@ -939,6 +1095,7 @@ private struct DictationAppProfilesEditor: View {
         showsOverrides = profile.languageIdentifier != nil || profile.snippets != nil ||
             profile.correctionRules != nil || profile.cleansFillers != nil || profile.writingStylePresetID != nil
         status = "Editing \(profile.appName)."
+        statusIsProblem = false
     }
 
     private func save() {
@@ -949,7 +1106,8 @@ private struct DictationAppProfilesEditor: View {
                                             correctionRules: usesAppCorrections ? correctionRules : nil,
                                             cleansFillers: cleanupOverride.value,
                                             writingStylePresetID: writingStylePresetID) else {
-            status = "Check the app details, choose an available on-device language, fix invalid rules, and keep no more than 100 profiles."
+            status = "Couldn’t save. Check the snippets and corrections, and that the language is still available on this Mac."
+            statusIsProblem = true
             return
         }
         if let editingIdentifier,
@@ -974,6 +1132,7 @@ private struct DictationAppProfilesEditor: View {
         writingStylePresetID = nil
         editingIdentifier = nil
         status = message
+        statusIsProblem = false
     }
 
     private var languageTitle: String {

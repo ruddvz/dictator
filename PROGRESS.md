@@ -1,5 +1,84 @@
 # Dictator progress
 
+## Completed: 2.0 checked on the Mac and merged into main (2026-12-28), not released
+
+- main (Whisper engine, writing structure, batch queue, speaker tools) is merged into `cleo/zealous-euler-6sdtez`. Data backed up first to `~/Dictator-backups/2026-12-27-before-2.0/`. 501 tests, 10 skipped, 0 failures.
+- Fixed: blank menu bar card and missing drop-down ticks (both macOS 27 hiding menu images), Train trash over the word count, cut-off labels, setup card in short windows, bar ribbon's hard end, "1 novels' worth", repeated limits in New transform, Home header 18 pt taller than designed.
+- README pictures are now drawn by the app from sample text (`./Scripts/readme-shots.sh`).
+- Seen live: every hub page (light and dark), Settings sections and search, Shortcuts sheet, setup tour, Silent Lab, menu bar menu (card confirmed by the owner), permissions kept, idle CPU 0.0-0.4%. fn hold, hands-free and silence worked, dictating into Claude.
+- Esc cancel: one try cancelled; an earlier one was logged and finished, cause unknown.
+- NOT checked: dictation into Notes, Mail, Messages, a browser, Slack, VS Code; edit by voice, paste again, undo insertion, whisper, a minute-long sentence, a password field, unplugging the mic, Accessibility off and on; meeting recording; choosing files and the batch queue; Snippets and Corrections; keyboard only, VoiceOver, Reduce Motion.
+
+| Page | Score | Why |
+|---|---|---|
+| Home | 96 | Seen live and drawn |
+| Insights | 95 | Seen live; grammar fixed |
+| Style | 95 | Levels switch correctly |
+| Transforms | 95 | Polish ran on this Mac |
+| Settings | 96 | Every section and search |
+| Menu bar | 96 | Card confirmed |
+| Vocabulary | 93 | Snippets, Corrections, delete not tried |
+| Dictation bar | 93 | Not watched over light and dark windows |
+| Files | 90 | Choosing files and the queue not tried |
+| Silent Lab | 90 | Capture needs AirPods motion |
+| Meeting notes | 88 | Recording never tried |
+
+- Next: the owner decides when to release (date the CHANGELOG, then `./Scripts/release.sh`). `sudo xcodebuild -runFirstLaunch` is needed once before `install.sh` works on this Mac.
+
+## Completed: versions and README for 2.0 (2026-12-27)
+
+- Version 2.0.0 Silk. Every build now has its own number (the number of commits) and shows its commit in Settings → About; `install.sh` says which version replaces which. New: `CHANGELOG.md`, `Scripts/version.sh`, `Scripts/release.sh`, `AppVersion.swift`.
+- README rewritten: an animation of one dictation, a tour of every page, and a comparison with TypeWhisper and Wispr Flow. Its pictures are drawings of the design until `Scripts/readme-shots.sh` is run on a Mac.
+- Checks: `version.sh` and the refusals in `release.sh` were tried on Linux. NOT run: `package-app.sh`, `install.sh`, `readme-shots.sh` and a full release, which need macOS.
+- Next: `docs/CHECK_ON_MAC.md`, then merge, then release. The last two are the owner's call.
+
+## Completed: one window, one stage, one sheet (2026-12-27)
+
+- The whole window is now the stage, with one silk across the top that answers your voice on every page. What you said is written on one sheet of paper laid over it. Rules: `docs/DESIGN_SYSTEM.md` › The idea and The bands. Frame: `HubFrame.swift`.
+- Home: a record in the serif with times in the margin and figures in a column. Insights: a giant word count, your rank, and the year drawn as one voice. Style: one sentence marked up like a proof. Transforms and Meeting notes: a list beside a document you edit where it stands. Files: the band is the drop zone, and the whole page takes a drop. Vocabulary: a dictionary in columns. Settings, Home, Files, Meeting notes and Vocabulary search with ⌘F.
+- Fixed on the way: Files put an old transcript back on every visit; Files accepted drops that are not recordings; earlier meeting notes couldn't be read during a recording; the open dictation was listed twice; a streak longer than a week named the wrong start day; editors with fixed heights hid long text; long rows lacked VoiceOver actions.
+- Not touched: text insertion code and the Silent Lab.
+- Checks: the year chart's sums, the dictionary columns and the cleanup proof were compiled and tested on Linux. The rest was only type checked against stand-in frameworks, and the test files were only parsed. NOT done: an Xcode build, the full unit test run, and any look at the running app.
+- Next, on a Mac: `docs/CHECK_ON_MAC.md`.
+
+## Completed: Silk pill, menu bar, and Dictator's voice (2026-12-27)
+
+- Pill: redrawn as `PillStage`, one stage behind every state. Three directions were compared first; see `docs/PILL_UX_ANALYSIS.md` › The Silk pill. Insertion code was not touched.
+- Pill styles: Silk (default), Contour, Dictated line and OG (the first pill), each also in black and white, in Settings › Appearance and the pill's right-click menu. See `PillStyle.swift`.
+- Menu bar: the icon has a shape per state, the menu opens on a card, submenus show their current value, and the last dictation is one click away. The old menu bar images are gone.
+- Voice: `Wording.swift` and `SpeakerRank.swift`; rules in `docs/DESIGN_SYSTEM.md` › Voice.
+- Style opens on a stage that strikes out what cleanup drops. Settings has a search field. Empty states and the profile popover were redrawn.
+- Checks: the pill's silk, cursor and clock, the icon shapes, the wording, ranks and settings search were compiled and tested on Linux. The rest was only type checked against stand-in frameworks. NOT done: an Xcode build, the full unit test run, and any look at the running app.
+- Next, on a Mac: `./Scripts/test.sh`, `./Scripts/install.sh`. Try all four styles in colour and in black and white, check OG against an old build, and try Dictated line with Parakeet and with Speech Recognition turned off. Look at the pill over a light and a dark window in every state (hold fn, double-press, a meeting, cancel, a failed insert), its CPU use while listening, the menu card's width and highlight, the icon in a light and a dark menu bar, and the smallest window.
+
+## Completed: logo and brand (2026-12-27)
+
+- New logo: a D made of a text cursor and a band of silk. Rules: `docs/DESIGN_SYSTEM.md` › Logo.
+- One source: `Scripts/brand/mark.mjs` and `build.mjs` make the app icon, menu bar glyphs, logo files, README banner, social preview and disk image background. `Scripts/generate-app-icon.swift` is gone, and `package-app.sh` uses the committed files.
+- App: `DictatorMark` in the sidebar, the setup tour and About; the setup tour opens each step on a stage that follows the microphone; the pill and its cards use the stage's colours.
+- Disk image: `make-dmg.sh` now makes a branded window and a volume icon. If Finder may not be controlled, it falls back to a plain window.
+- README: the banner replaces the fn key art and the old Home screenshot, which no longer matched the app. Both files are still in `docs/assets`.
+- Checks: the mark's geometry and its tests were compiled and run on Linux, and the icon and glyph files were looked at from 16 px up. The app code was only type checked against stand-in frameworks. NOT done: an Xcode build, the unit test run, `make-dmg.sh` (needs macOS), and any look at the running app.
+- Next, on a Mac: `./Scripts/test.sh`, `./Scripts/install.sh`, then look at the Dock and menu bar icon in light and dark, Help → Dictator Setup Tour, Settings → About, and the pill over a light and a dark window. Run `./Scripts/make-dmg.sh` once and open the result. Take a new Home screenshot for the README.
+
+## Completed: Silk redesign (2026-12-27)
+
+- The idea and the rules: `docs/DESIGN_SYSTEM.md` › The idea. Your voice lives on a dark stage, your words on lit paper.
+- New: `SilkPattern.swift` (the drawing), `Stage.swift` (stage, silk view, page wash, status line), `AppTile.swift` (app icons in History), stage and card tokens, cream stage button, raised keys, larger serif titles.
+- Pages: Home opens with the stage (greeting, "Hold fn and talk.", live states, figures); Insights leads with the word count; Files is a drop stage; Meeting notes has a recorder stage with a large clock. Every other page gets the title wash, lifted cards and controls.
+- Removed: `AmbientField`, `VoiceBand`, `RibbonMark`, `ChorusRibbons` and their tokens. Text insertion and the Silent Lab's code were not changed; the Lab's pages inherit the new cards and titles.
+- Checks: the silk drawing and its tests were compiled and run on Linux. Everything else was only type checked against stand-in frameworks. NOT done: an Xcode build, the unit test run, and any look at the running app.
+- Next, on a Mac: `./Scripts/test.sh`, then `./Scripts/install.sh`. Look at Home at rest, while speaking and while transcribing; light and dark; the smallest window (980 × 680); Reduce Motion; scrolling a long history; CPU with Home open and idle.
+
+## Completed: UI and UX review with fixes (2026-12-27)
+
+- Review, scores and suggestions: `docs/UX_REVIEW_2026-12-27.md`. Silent Lab was left alone, and so was the text insertion code.
+- Fixed: light-mode text contrast, Files' missing Clear button and stale text after a delete, meeting durations, the meeting ribbon in the toolbar, the flickering clipping hint, cut-off Settings descriptions.
+- Added: Undo for deletes, an app picker for app profiles, menu bar commands (⌘, ⌘O, ⌘1 to ⌘7, ⌘/), live text that follows the newest words, month names on the Insights heatmap.
+- Checks: type checked on Linux against stand-in frameworks only. NOT done: an Xcode build, the unit tests (new: `ThemeContrastTests`, `HubPresentationTests`), and any look at the running app.
+- Next: run `./Scripts/test.sh`, package with `./Scripts/package-app.sh`, then go through "To check on a Mac" in the review. After that, live exact-once insertion is still the most important open item.
+
+
 ## Completed — OpenAI Whisper parity & word-accuracy upgrade (2026-12-06)
 
 - **Shared WhisperKit decoding, VAD & hallucination guard (`WhisperKitDecodingSupport`, `WhisperKitDictationEngine`, `WhisperKitFileTranscriber`):**

@@ -1,43 +1,27 @@
 import SwiftUI
 
-/// Lifetime numbers from the local usage ledger: pace, cleanup, words, where you dictate and
-/// your streak. Counts only; everything stays on this Mac.
+/// Lifetime numbers from the local usage ledger: how much, on which days, how fast, and where. Counts only; everything stays on this Mac.
 struct InsightsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.hubWindow) private var window
     @State private var confirmReset = false
 
     private var ledger: UsageLedger { model.usageLedger }
 
-    private var subtitle: String {
-        let base = "Counted from finished dictations and kept by day, on this Mac."
-        guard ledger.totalDictations == 0 else { return base }
-        return base + (model.savesDictationHistory
-                       ? " Finish a dictation and your numbers start here."
-                       : " Insights are recorded only while saving history is on in Settings.")
-    }
-
     var body: some View {
-        ScrollView {
-            PageColumn(maxWidth: Theme.homeWidth) {
-                PageHeader(title: "Insights", subtitle: subtitle)
-                VStack(alignment: .leading, spacing: Theme.stackGap) {
-                    figureRow
-                    if ledger.totalWords > 0 {
-                        Text(summaryLine)
-                            .font(.hkCallout)
-                            .foregroundStyle(Theme.ink2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .reveal(1)
-                streakCard.reveal(2)
+        HubPage(.insights) {
+            headline.reveal(0)
+        } content: {
+            SheetScroll {
+                yearSection.reveal(1)
+                figures.reveal(2)
+                categories.reveal(3)
                 VoiceProfileSection(profile: VoiceProfile(entries: model.dictationHistory, ledger: ledger),
                                     savesHistory: model.savesDictationHistory)
-                    .reveal(3)
-                categoriesCard.reveal(4)
+                    .reveal(4)
                 if ledger.totalDictations > 0 {
                     Button("Reset insights…") { confirmReset = true }
-                        .buttonStyle(DestructiveButtonStyle())
+                        .buttonStyle(SecondaryButtonStyle())
                         .confirmationDialog("Reset insights?", isPresented: $confirmReset) {
                             Button("Reset", role: .destructive) { model.resetUsageInsights() }
                             Button("Cancel", role: .cancel) {}
@@ -49,135 +33,337 @@ struct InsightsView: View {
         }
     }
 
-    // MARK: Figures
+    // MARK: Headline
 
-    /// One row of figures, number over label, split by hairlines. No cards, no gauge.
-    private var figureRow: some View {
-        let wpm = ledger.wordsPerMinute ?? 0
-        let ratio = Double(wpm) / Double(UsageLedger.typingWordsPerMinute)
-        return ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: Theme.s5) {
-                Metric(value: ledger.totalWords.formatted(), label: wordsLabel, isLead: true)
-                figureDivider
-                Metric(value: ledger.totalDictations.formatted(), label: ledger.totalDictations == 1 ? "Dictation" : "Dictations")
-                figureDivider
-                Metric(value: wpm == 0 ? "–" : wpm.formatted(), label: "Words per minute")
-                figureDivider
-                Metric(value: wpm == 0 ? "–" : ratio.formatted(.number.precision(.fractionLength(1))) + "×",
-                       label: "Typing speed")
-                    .help("Compared with typing at about \(UsageLedger.typingWordsPerMinute) words per minute")
-                figureDivider
-                Metric(value: ledger.wordsCleaned.formatted(), label: "Words cleaned up")
-                    .help("Fillers, spoken corrections and your rules, fixed on this Mac.")
+    /// The number itself is the page's title.
+    private var headline: some View {
+        HStack(alignment: .bottom, spacing: Theme.s5) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Insights")
+                    .font(.hkCallout.weight(.medium))
+                    .foregroundStyle(Theme.stageInk2)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("page.header")
+                if ledger.totalWords == 0 {
+                    Text("Not a word yet.")
+                        .font(.hkStageLine)
+                        .tracking(-1.8)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .padding(.vertical, Theme.s3)
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: Theme.s4) {
+                        CountingNumber(value: ledger.totalWords, delay: 0.15)
+                            .font(.hkFigureHero)
+                            .tracking(-5)
+                        Text(ledger.totalWords == 1 ? "word" : "words")
+                            .font(.hkPageTitle)
+                            .tracking(-1)
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.4)
+                }
+                Text(summaryLine)
+                    .font(.hkCallout)
+                    .foregroundStyle(Theme.stageInk2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            VStack(alignment: .leading, spacing: Theme.s4) {
-                HStack(alignment: .top, spacing: Theme.s5) {
-                    Metric(value: ledger.totalWords.formatted(), label: wordsLabel, isLead: true)
-                    figureDivider
-                    Metric(value: ledger.totalDictations.formatted(), label: ledger.totalDictations == 1 ? "Dictation" : "Dictations")
-                    figureDivider
-                    Metric(value: wpm == 0 ? "–" : wpm.formatted(), label: "Words per minute")
-                }
-                HStack(alignment: .top, spacing: Theme.s5) {
-                    Metric(value: wpm == 0 ? "–" : ratio.formatted(.number.precision(.fractionLength(1))) + "×",
-                           label: "Typing speed")
-                        .help("Compared with typing at about \(UsageLedger.typingWordsPerMinute) words per minute")
-                    figureDivider
-                    Metric(value: ledger.wordsCleaned.formatted(), label: "Words cleaned up")
-                        .help("Fillers, spoken corrections and your rules, fixed on this Mac.")
-                }
+            Spacer(minLength: 0)
+            if ledger.totalWords > 0 { standing }
+        }
+    }
+
+    /// Your rank, and how far the next one is.
+    private var standing: some View {
+        VStack(alignment: .trailing, spacing: Theme.s1) {
+            Text(SpeakerRank.current(words: ledger.totalWords).title)
+                .font(.hkFigureM)
+                .tracking(-0.6)
+            Text(SpeakerRank.progress(words: ledger.totalWords))
+                .foregroundStyle(Theme.stageInk2)
+            if let monthLine {
+                Text(monthLine).foregroundStyle(Theme.stageInk2)
             }
         }
-        .fixedSize(horizontal: false, vertical: true)
+        .font(.hkCaption)
+        .lineLimit(1)
+        .multilineTextAlignment(.trailing)
+        .fixedSize()
+        .accessibilityElement(children: .combine)
     }
 
-    private var figureDivider: some View {
-        Rectangle().fill(Theme.hairline).frame(width: Theme.hairlineWidth).frame(maxHeight: .infinity)
-    }
-
-    private var wordsLabel: String {
-        guard let change = ledger.monthChange() else { return "Words dictated" }
+    /// "Up 24% this month".
+    private var monthLine: String? {
+        guard let change = ledger.monthChange() else { return nil }
         let percent = abs(change).formatted(.percent.precision(.fractionLength(0)))
-        return "Words dictated, \(change >= 0 ? "up" : "down") \(percent) this month"
+        return "\(change >= 0 ? "Up" : "Down") \(percent) this month"
     }
 
     private var summaryLine: String {
-        guard let saved = VoiceProfile.timeSavedText(minutes: VoiceProfile.minutesSaved(ledger: ledger)) else {
+        guard ledger.totalWords > 0 else {
+            return model.savesDictationHistory
+                ? "Hold your shortcut and talk. Your words add up here, on this Mac."
+                : "Insights are recorded only while saving history is on, in Settings › Data & privacy."
+        }
+        guard let saved = VoiceProfile.timeSavedFigure(minutes: VoiceProfile.minutesSaved(ledger: ledger)) else {
             return bookComparison
         }
-        return bookComparison + " Compared with typing, " + saved + "."
+        return bookComparison + " About \(saved) saved over typing."
     }
 
     private var bookComparison: String {
         let words = ledger.totalWords
         let books = Double(words) / Double(UsageLedger.wordsPerBook)
-        if books >= 1 { return "That's about \(books.formatted(.number.precision(.fractionLength(0...1)))) novels' worth." }
+        if books >= 1 {
+            let figure = books.formatted(.number.precision(.fractionLength(0...1)))
+            return figure == "1" ? "That's about a novel's worth." : "That's about \(figure) novels' worth."
+        }
         let pages = words / 300
         return pages >= 1 ? "That's about \(pages) page\(pages == 1 ? "" : "s") of a novel." : "Your first page is on its way."
     }
 
-    // MARK: Cards
+    // MARK: Year
 
-    private var categoriesCard: some View {
-        let categories = ledger.categories
-        return InsightCard {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Where you dictate").font(.hkTitle2)
-                Spacer()
-                if !categories.isEmpty {
-                    Text("\(categories.count) of \(UsageCategory.allCases.count) kinds")
-                        .font(.hkCaption.monospacedDigit()).foregroundStyle(Theme.ink2)
-                }
-            }
-            if categories.isEmpty {
-                Text("Shows up after your first dictation.").font(.hkCaption).foregroundStyle(Theme.ink2)
-            }
-            ForEach(Array(categories.enumerated()), id: \.element.category) { rank, item in
-                CategoryBar(category: item.category, words: item.words, share: item.share,
-                            emphasis: max(0.35, 1 - Double(rank) * 0.18))
-            }
-            if !categories.isEmpty {
-                Text("Older dictations, from before Insights, count as Other.")
-                    .font(.hkCaption).foregroundStyle(Theme.ink2)
-            }
-        }
+    private var yearSection: some View {
+        VoiceYearChart(year: VoiceYear(words: ledger.dailyWords()))
     }
 
-    private var streakCard: some View {
-        let streak = ledger.currentStreak()
+    // MARK: Figures
+
+    /// Four figures in a row, split by hairlines; two by two in a narrow window.
+    private var figures: some View {
+        let wpm = ledger.wordsPerMinute ?? 0
+        let ratio = Double(wpm) / Double(UsageLedger.typingWordsPerMinute)
+        let count = ledger.totalDictations
         let longest = ledger.longestStreak()
-        return InsightCard {
-            HStack(alignment: .firstTextBaseline) {
-                Metric(value: streak.formatted(), label: "Day streak")
-                Spacer()
-                if longest > 0 {
-                    Text("Longest \(longest) day\(longest == 1 ? "" : "s")")
-                        .font(.hkCaption.monospacedDigit()).foregroundStyle(Theme.ink2)
+        let all = [
+            Figure(value: wpm == 0 ? "–" : wpm.formatted(), label: "words a minute",
+                   detail: wpm == 0 ? "Not measured yet"
+                       : ratio.formatted(.number.precision(.fractionLength(1))) + " times typing speed",
+                   help: "Compared with typing at about \(UsageLedger.typingWordsPerMinute) words per minute"),
+            Figure(value: count.formatted(), label: count == 1 ? "dictation" : "dictations",
+                   detail: count == 0 ? "None yet" : "About \((ledger.totalWords / count).formatted()) words each"),
+            Figure(value: ledger.wordsCleaned.formatted(), label: "words struck", detail: "Fillers and corrections",
+                   help: "Fillers, spoken corrections and your rules, fixed on this Mac."),
+            Figure(value: ledger.currentStreak().formatted(),
+                   label: ledger.currentStreak() == 1 ? "day in a row" : "days in a row",
+                   detail: longest == 0 ? "Starts with your first" : "Your longest is \(longest)"),
+        ]
+        let rows = window.width < Theme.narrowWindow ? [Array(all[0..<2]), Array(all[2..<4])] : [all]
+        return VStack(spacing: Theme.s5) {
+            ForEach(rows.indices, id: \.self) { row in
+                HStack(alignment: .top, spacing: Theme.s5) {
+                    ForEach(rows[row].indices, id: \.self) { index in
+                        if index > 0 { ColumnRule() }
+                        FigureView(figure: rows[row][index])
+                    }
                 }
+                .fixedSize(horizontal: false, vertical: true)
             }
-            // As many weeks as the width holds, up to a year.
+        }
+        .padding(.top, Theme.s5)
+        .overlay(alignment: .top) { RowDivider() }
+    }
+
+    // MARK: Where
+
+    private var categories: some View {
+        let categories = ledger.categories
+        return VStack(alignment: .leading, spacing: Theme.s4) {
+            SectionTitle("Where you hold court")
+            if categories.isEmpty {
+                Text("The apps you dictate in show up here after your first dictation.")
+                    .font(.hkCallout).foregroundStyle(Theme.ink2)
+            } else {
+                ShareBar(shares: categories.map { .init(category: $0.category, words: $0.words, share: $0.share) })
+            }
+        }
+        .padding(.top, Theme.s5)
+        .overlay(alignment: .top) { RowDivider() }
+    }
+}
+
+/// A figure in a row of them: the number, what it counts, and one line that puts it in proportion.
+private struct Figure {
+    var value: String
+    var label: String
+    var detail: String
+    var help = ""
+}
+
+private struct FigureView: View {
+    var figure: Figure
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(figure.value)
+                .font(.hkFigureXL)
+                .tracking(-1.5)
+                .contentTransition(.numericText())
+                .minimumScaleFactor(0.6)
+            Text(figure.label)
+                .font(.hkCallout.weight(.medium))
+                .padding(.top, Theme.s2)
+            Text(figure.detail)
+                .font(.hkCaption)
+                .foregroundStyle(Theme.ink3)
+                .minimumScaleFactor(0.85)
+                .padding(.top, Theme.s0)
+        }
+        .lineLimit(1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .help(figure.help)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The year as one voice. Point at a day to read it.
+private struct VoiceYearChart: View {
+    var year: VoiceYear
+    @State private var pointed: Int?
+
+    private static let caption = "One line is one day. The longer it is, the more you said."
+    /// Bars stop growing here, so a short history doesn't turn into columns.
+    private static let thickest: CGFloat = 4
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.s3) {
+            SectionTitle(year.isWholeYear ? "Your year, out loud" : "Your days, out loud") {
+                Text(pointed.map(reading) ?? Self.caption)
+                    .font(.hkCaption.monospacedDigit())
+                    .foregroundStyle(pointed == nil ? Theme.ink3 : Theme.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .contentTransition(.opacity)
+            }
             GeometryReader { geo in
-                InsightsHeatmap(counts: ledger.dailyCounts(), weeks: InsightsHeatmap.weeks(fitting: geo.size.width))
-            }
-            .frame(height: InsightsHeatmap.height)
-            HStack(spacing: Theme.s1) {
-                Spacer()
-                Text("Less").font(.hkMeta).foregroundStyle(Theme.ink2)
-                ForEach(0..<InsightsHeatmap.levels.count, id: \.self) { index in
-                    RoundedRectangle(cornerRadius: InsightsHeatmap.radius, style: .continuous)
-                        .fill(InsightsHeatmap.fill(level: index))
-                        .overlay(RoundedRectangle(cornerRadius: InsightsHeatmap.radius, style: .continuous)
-                            .strokeBorder(index == 0 ? Theme.hairline : Color.clear, lineWidth: Theme.hairlineWidth))
-                        .frame(width: Theme.iconXS, height: Theme.iconXS)
+                let pitch = geo.size.width / CGFloat(max(1, year.days.count))
+                VStack(alignment: .leading, spacing: Theme.s2) {
+                    bars(pitch: pitch)
+                    ZStack(alignment: .topLeading) {
+                        ForEach(year.months, id: \.index) { month in
+                            Text(month.name)
+                                .font(.hkMeta)
+                                .foregroundStyle(Theme.ink3)
+                                .fixedSize()
+                                .offset(x: CGFloat(month.index) * pitch)
+                        }
+                    }
+                    .frame(height: Theme.iconM, alignment: .topLeading)
                 }
-                Text("More").font(.hkMeta).foregroundStyle(Theme.ink2)
+                .contentShape(Rectangle())
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let point):
+                        let index = Int(point.x / pitch)
+                        pointed = year.days.indices.contains(index) ? index : nil
+                    case .ended: pointed = nil
+                    }
+                }
             }
-            .accessibilityHidden(true)
+            .frame(height: Theme.yearHeight)
+        }
+        // One sentence instead of a stop for every day of the year.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Words dictated each day over the last \(year.days.count) days")
+        .accessibilityValue("You dictated on \(year.spokenDays) of them")
+    }
+
+    private func bars(pitch: CGFloat) -> some View {
+        Canvas { context, size in
+            let width = min(Self.thickest, max(1, pitch * 0.62))
+            for (index, day) in year.days.enumerated() {
+                let half = max(Theme.hairlineWidth, size.height / 2 * day.level)
+                let bar = CGRect(x: (CGFloat(index) + 0.5) * pitch - width / 2, y: size.height / 2 - half,
+                                 width: width, height: half * 2)
+                let color: Color = pointed == index ? Theme.ink
+                    : day.words == 0 ? Theme.ink3.opacity(0.4) : Theme.signal.opacity(0.5 + 0.5 * day.level)
+                context.fill(Path(roundedRect: bar, cornerRadius: width / 2), with: .color(color))
+            }
+        }
+        .mask(alignment: .leading) { Unrolling() }
+    }
+
+    private func reading(_ index: Int) -> String {
+        guard year.days.indices.contains(index) else { return Self.caption }
+        let day = year.days[index]
+        let date = day.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+        return day.words == 0 ? "\(date): not a word" : "\(date): \(day.words.formatted()) word\(day.words == 1 ? "" : "s")"
+    }
+}
+
+/// Uncovers what it masks from left to right, once, as it appears.
+private struct Unrolling: View {
+    @State private var isOpen = Theme.reducesMotion
+
+    var body: some View {
+        Rectangle()
+            .scaleEffect(x: isOpen ? 1 : 0, anchor: .leading)
+            .onAppear { withAnimation(.easeOut(duration: 0.9).delay(0.15)) { isOpen = true } }
+    }
+}
+
+/// Your words split by the kind of app they went into: one bar, most first, and its key below.
+private struct ShareBar: View {
+    struct Share: Identifiable {
+        var category: UsageCategory
+        var words: Int
+        var share: Double
+        var id: String { category.rawValue }
+    }
+
+    var shares: [Share]
+    private static let gap: CGFloat = 2
+    /// The narrowest slice that can still be seen.
+    private static let least: CGFloat = 4
+
+    /// The accent, a step lighter for each kind after the first.
+    private static func strength(_ rank: Int) -> Double { [1, 0.7, 0.48, 0.32, 0.2][min(rank, 4)] }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.s4) {
+            GeometryReader { geo in
+                let room = max(0, geo.size.width - Self.gap * CGFloat(shares.count - 1) - Self.least * CGFloat(shares.count))
+                HStack(spacing: Self.gap) {
+                    ForEach(Array(shares.enumerated()), id: \.element.id) { rank, item in
+                        Rectangle()
+                            .fill(Theme.signal.opacity(Self.strength(rank)))
+                            .frame(width: Self.least + room * item.share)
+                            .help("\(item.category.rawValue): \(item.words.formatted()) words")
+                    }
+                }
+            }
+            .frame(height: Theme.shareBar)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.figureGap, style: .continuous))
+            .mask(alignment: .leading) { Unrolling() }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: Theme.recordColumn), alignment: .topLeading)],
+                      alignment: .leading, spacing: Theme.s4) {
+                ForEach(Array(shares.enumerated()), id: \.element.id) { rank, item in
+                    HStack(alignment: .firstTextBaseline, spacing: Theme.s2) {
+                        RoundedRectangle(cornerRadius: Theme.s0, style: .continuous)
+                            .fill(Theme.signal.opacity(Self.strength(rank)))
+                            .frame(width: Theme.iconXS, height: Theme.iconXS)
+                        VStack(alignment: .leading, spacing: Theme.s0) {
+                            Text("\(item.category.rawValue) \(item.share.formatted(.percent.precision(.fractionLength(0))))")
+                                .font(.hkCallout.weight(.medium))
+                            Text(item.words == 1 ? "1 word" : "\(item.words.formatted()) words")
+                                .font(.hkCaption.monospacedDigit())
+                                .foregroundStyle(Theme.ink3)
+                        }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(item.category.rawValue): \(item.words) words, \(Int((item.share * 100).rounded())) percent")
+                }
+            }
+            if shares.contains(where: { $0.category == .other }) {
+                Text("Older dictations, from before Insights, count as Other.")
+                    .font(.hkCaption).foregroundStyle(Theme.ink3)
+            }
         }
     }
 }
 
-/// "Your voice": cards that unlock one at a time, with an honest count before the first.
+/// "Your voice": traits that unlock one at a time, with an honest count before the first.
 private struct VoiceProfileSection: View {
     var profile: VoiceProfile
     var savesHistory: Bool
@@ -257,7 +443,7 @@ private struct VoiceProfileSection: View {
 
     private func headline(_ title: String, detail: String) -> some View {
         VStack(alignment: .leading, spacing: Theme.s1) {
-            Text(title).font(.hkTitle2).lineLimit(2)
+            Text(title).font(.hkDisplayBand).tracking(-0.35).lineLimit(2)
             Text(detail).font(.hkCallout).foregroundStyle(Theme.ink2).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -315,150 +501,14 @@ private struct ProgressStrip: View {
     }
 }
 
+/// A trait on the page: a hairline over it, and room.
 private struct InsightCard<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.stackGap) { content }
-            .padding(Theme.cardPaddingL)
+            .padding(.vertical, Theme.s4)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .surface(.wellOutlined)
-    }
-}
-
-/// A figure: a big New York number over a small label. The lead figure carries a short sage rule.
-private struct Metric: View {
-    var value: String
-    var label: String
-    var isLead = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.s1) {
-            Text(value)
-                .font(.hkFigureXL.monospacedDigit())
-                .foregroundStyle(Theme.ink)
-                .contentTransition(.numericText())
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            // Every figure keeps the rule's slot, so the labels share one baseline; only the lead shows it.
-            Capsule().fill(isLead ? Theme.signal : .clear).frame(width: Theme.s6, height: Theme.ruleWidth)
-                .padding(.bottom, Theme.s1)
-                .accessibilityHidden(true)
-            Text(label).font(.hkCaption).foregroundStyle(Theme.ink2).fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// The page's signature: a year of days, one sage cell per day, deeper the more you dictated.
-/// Empty days are sunk to the window's paper tone with a hairline edge, so they read in light and dark.
-private struct InsightsHeatmap: View {
-    // Chart geometry: a year must fit the home column, so the cell is its own measure.
-    static let cell: CGFloat = 15
-    static let gap: CGFloat = Theme.s1
-    static let radius: CGFloat = 3
-    static let height = cell * 7 + gap * 6
-
-    static func weeks(fitting width: CGFloat) -> Int {
-        max(8, min(53, Int((width + gap) / (cell + gap))))
-    }
-    /// Sage strengths for 1–4 activity levels; level 0 is the empty cell.
-    static let levels: [Double] = [0, 0.35, 0.6, 0.8, 1.0]
-
-    var counts: [Date: Int]
-    var weeks: Int
-    var now = Date()
-
-    static func fill(level: Int) -> AnyShapeStyle {
-        level == 0 ? AnyShapeStyle(Theme.paper) : AnyShapeStyle(Theme.signal.opacity(levels[min(level, levels.count - 1)]))
-    }
-
-    private static func level(count: Int, max maxCount: Int) -> Int {
-        guard count > 0 else { return 0 }
-        let steps = Double(levels.count - 1)
-        return max(1, min(levels.count - 1, Int((Double(count) / Double(maxCount) * steps).rounded(.up))))
-    }
-
-    var body: some View {
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: now)
-        let weekdayOffset = (calendar.component(.weekday, from: today) - calendar.firstWeekday + 7) % 7
-        let lastColumnStart = calendar.date(byAdding: .day, value: -weekdayOffset, to: today) ?? today
-        let maxCount = max(1, counts.values.max() ?? 1)
-
-        HStack(alignment: .top, spacing: Self.gap) {
-            ForEach(0..<weeks, id: \.self) { column in
-                VStack(spacing: Self.gap) {
-                    ForEach(0..<7, id: \.self) { row in
-                        let start = calendar.date(byAdding: .day, value: (column - weeks + 1) * 7, to: lastColumnStart) ?? today
-                        let day = calendar.date(byAdding: .day, value: row, to: start) ?? today
-                        let count = counts[day] ?? 0
-                        let shape = RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
-                        Group {
-                            if day > today {
-                                shape.fill(Color.clear)
-                            } else {
-                                shape.fill(Self.fill(level: Self.level(count: count, max: maxCount)))
-                                    .overlay(shape.strokeBorder(count == 0 ? Theme.hairline : Color.clear, lineWidth: Theme.hairlineWidth))
-                            }
-                        }
-                        .frame(width: Self.cell, height: Self.cell)
-                        .help(day > today ? "" : "\(day.formatted(date: .abbreviated, time: .omitted)): \(count) dictation\(count == 1 ? "" : "s")")
-                        .accessibilityElement()
-                        .accessibilityHidden(day > today)
-                        .accessibilityLabel("\(day.formatted(date: .long, time: .omitted)): \(count) dictation\(count == 1 ? "" : "s")")
-                    }
-                }
-                .reveal(column / 8, distance: Theme.s1) // the weeks fill in left to right
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Dictation activity for the last \(weeks) weeks: \(counts.values.reduce(0, +)) dictations across \(counts.filter { $0.value > 0 }.count) active days")
-    }
-}
-
-private struct CategoryBar: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var category: UsageCategory
-    var words: Int
-    var share: Double
-    var emphasis: Double
-    @State private var grown = false
-    /// Chart geometry: the bar never shrinks past its percentage label; names and counts share one column.
-    private static let minBar: CGFloat = 44
-    private static let labelColumn: CGFloat = 128
-
-    var body: some View {
-        HStack(spacing: Theme.s3) {
-            SymbolGlyph(category.symbol, size: Theme.iconL)
-                .frame(width: Theme.iconColumn)
-                .foregroundStyle(Theme.ink2)
-            // The bar is a share of its full-width track, so 100 % fills the track.
-            GeometryReader { geo in
-                let width = max(Self.minBar, geo.size.width * share)
-                RoundedRectangle(cornerRadius: Theme.r3, style: .continuous)
-                    .fill(Theme.signal.opacity(emphasis))
-                    .frame(width: grown ? width : Self.minBar)
-                    .overlay {
-                        Text(share.formatted(.percent.precision(.fractionLength(0))))
-                            .font(.hkMeta.weight(.semibold))
-                            .foregroundStyle(Theme.inverseInk)
-                    }
-            }
-            .frame(height: Theme.chipHeight)
-            .background(Theme.track, in: RoundedRectangle(cornerRadius: Theme.r3, style: .continuous))
-            .onAppear { withAnimation(reduceMotion ? Theme.calm : Theme.gentle.delay(0.25)) { grown = true } }
-            HStack(spacing: Theme.s2) {
-                Text(category.rawValue).foregroundStyle(Theme.ink2)
-                Spacer(minLength: 0)
-                Text(words.formatted()).monospacedDigit().foregroundStyle(Theme.ink2)
-            }
-            .font(.hkCaption)
-            .lineLimit(1)
-            .frame(width: Self.labelColumn)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(category.rawValue): \(words) words, \(Int((share * 100).rounded())) percent")
+            .overlay(alignment: .top) { RowDivider() }
     }
 }

@@ -41,66 +41,38 @@ final class BreathRibbonTests: XCTestCase {
         XCTAssertGreaterThan(middle, edge)
     }
 
+    func testTheRibbonNeverLeavesItsFrame() {
+        let size = CGSize(width: 58, height: 24)
+        for time in times {
+            for (mode, energy) in [(BreathRibbon.Mode.rest, 0.0), (.live, 0.1), (.live, 1), (.waiting, 0), (.working, 0)] {
+                let edges = BreathRibbon.edges(in: size, energy: energy, mode: mode, time: time, fill: 0.96)
+                XCTAssertEqual(edges.first?.centre.x, 0)
+                XCTAssertEqual(edges.last?.centre.x, size.width)
+                XCTAssertTrue(edges.allSatisfy { $0.half >= 0 && $0.half <= size.height / 2 })
+            }
+        }
+    }
+
+    func testTheVoiceRisesFasterThanItFalls() {
+        let voice = VoiceSmoother()
+        voice.hear(0.2, at: 0) // the room
+        voice.hear(0.9, at: 0.01)
+        XCTAssertEqual(voice.advance(to: 0), 0) // the first frame has no time to move in
+        let risen = voice.advance(to: 0.05)
+        XCTAssertGreaterThan(risen, 0.5)
+        for frame in 2...20 { _ = voice.advance(to: Double(frame) * 0.05) }
+        let full = voice.advance(to: 1.05)
+        voice.settle()
+        let fallen = voice.advance(to: 1.1)
+        XCTAssertGreaterThan(fallen, full * 0.5)
+        XCTAssertLessThan(fallen, full)
+    }
+
     func testWorkingBeadTravelsAlongTheLine() {
         let early = BreathRibbon.profile(count: count, energy: 0, mode: .working, time: 0.3)
         let later = BreathRibbon.profile(count: count, energy: 0, mode: .working, time: 0.7)
         let peak = { (values: [Double]) in values.indices.max { values[$0] < values[$1] }! }
         XCTAssertLessThan(peak(early), peak(later))
         XCTAssertTrue((early + later).allSatisfy { $0 >= 0 && $0 <= 1 })
-    }
-}
-
-final class AmbientFieldTests: XCTestCase {
-    private let size = CGSize(width: 770, height: 220)
-    private let focus = UnitPoint(x: 0.78, y: 0.5)
-
-    private func elementCount(_ path: CGPath) -> Int {
-        var count = 0
-        path.applyWithBlock { _ in count += 1 }
-        return count
-    }
-
-    private func points(_ path: CGPath) -> [CGPoint] {
-        var result: [CGPoint] = []
-        path.applyWithBlock { element in
-            let e = element.pointee
-            let n: Int = switch e.type {
-            case .moveToPoint, .addLineToPoint: 1
-            case .addQuadCurveToPoint: 2
-            case .addCurveToPoint: 3
-            default: 0
-            }
-            for i in 0..<n { result.append(e.points[i]) }
-        }
-        return result
-    }
-
-    func testRibbonKeyframesKeepTheirShapeSoCoreAnimationCanBlendThem() {
-        // Path keyframes only interpolate when every frame has the same elements.
-        for line in 0..<AmbientField.lineCount {
-            let counts = stride(from: 0.0, to: AmbientField.ribbonLoop, by: 3.3).map {
-                elementCount(AmbientField.line(line, in: size, focus: focus, time: $0))
-            }
-            XCTAssertEqual(Set(counts).count, 1)
-        }
-        let ribbon = Set(stride(from: 0.0, to: BreathRibbon.restLoop, by: 0.4).map {
-            elementCount(BreathRibbon.path(in: CGSize(width: 230, height: 96), energy: 0, mode: .rest, time: $0).cgPath)
-        })
-        XCTAssertEqual(ribbon.count, 1)
-    }
-
-    func testLoopsEndWhereTheyStartSoTheyRepeatWithoutAJump() {
-        for line in 0..<AmbientField.lineCount {
-            let start = points(AmbientField.line(line, in: size, focus: focus, time: 0))
-            let end = points(AmbientField.line(line, in: size, focus: focus, time: AmbientField.ribbonLoop))
-            for (a, b) in zip(start, end) {
-                XCTAssertEqual(a.x, b.x, accuracy: 0.01)
-                XCTAssertEqual(a.y, b.y, accuracy: 0.01)
-            }
-        }
-        let ribbonSize = CGSize(width: 230, height: 96)
-        let start = points(BreathRibbon.path(in: ribbonSize, energy: 0, mode: .rest, time: 0).cgPath)
-        let end = points(BreathRibbon.path(in: ribbonSize, energy: 0, mode: .rest, time: BreathRibbon.restLoop).cgPath)
-        for (a, b) in zip(start, end) { XCTAssertEqual(a.y, b.y, accuracy: 0.01) }
     }
 }

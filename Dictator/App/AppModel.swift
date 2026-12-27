@@ -90,6 +90,12 @@ final class AppModel {
     let capture = CaptureController()
     let recorder: SessionRecorder
 
+    /// Set by "Add a word to Vocabulary…" elsewhere, so the page opens with its editor up.
+    var wantsNewVocabularyWord = false
+    /// Set by File → Transcribe a File…; the Files page opens its file chooser and clears it.
+    var wantsFileChooser = false
+    /// Whether the keyboard shortcuts sheet is up, so the Help menu can open it too.
+    var showsShortcuts = false
     var screen: Screen = .dictation {
         didSet {
             if oldValue != screen { capture.cancel() }
@@ -280,6 +286,13 @@ final class AppModel {
     /// settles away again afterwards. On, it stays as a thin resting bar you can click.
     var showsIdleBar = UserDefaults.standard.object(forKey: "showIdleBar") as? Bool ?? false {
         didSet { UserDefaults.standard.set(showsIdleBar, forKey: "showIdleBar") }
+    }
+    /// Which of the four looks the dictation bar has, and whether it keeps its colours.
+    var pillStyle = PillStyle.stored() {
+        didSet { UserDefaults.standard.set(pillStyle.rawValue, forKey: PillStyle.storageKey) }
+    }
+    var pillIsBlackAndWhite = PillStyle.storedBlackAndWhite() {
+        didSet { UserDefaults.standard.set(pillIsBlackAndWhite, forKey: PillStyle.blackAndWhiteKey) }
     }
     @ObservationIgnored private var isApplyingTemporaryPillHide = false
     @ObservationIgnored private var pillUnhideTask: Task<Void, Never>?
@@ -480,7 +493,8 @@ final class AppModel {
     @ObservationIgnored private let fileTranscriptionHistoryURL: URL
     @ObservationIgnored private var fileTranscriptionSessionsDiscardedByClear = Set<UUID>()
     @ObservationIgnored private var dictationHistorySaveTask: Task<Void, Never>?
-    @ObservationIgnored private var currentDictationHistoryEntryID: UUID?
+    /// The history entry of the open transcript.
+    @ObservationIgnored private(set) var currentDictationHistoryEntryID: UUID?
     @ObservationIgnored private var correctionLearningSourceText: String?
     @ObservationIgnored private var learnedCorrectionTermForUndo: String?
     @ObservationIgnored private var capturedInsertionTarget: TextInsertionService.InsertionTarget?
@@ -1946,7 +1960,7 @@ final class AppModel {
     func copyDictation(_ entry: DictationHistoryEntry) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(entry.text, forType: .string)
-        dictationHistoryMessage = "Copied to the clipboard."
+        // The row's button turns into a check. A line of text here pushed the whole list down.
     }
 
     /// Deletes one entry right away and keeps it in memory for a few seconds so it can be undone.

@@ -94,7 +94,7 @@ struct TrainView: View {
                 Spacer(minLength: Theme.s3)
                 MenuPicker(selection: $model.trainingCondition,
                            options: SessionRecorder.Condition.allCases.map { ($0, $0.rawValue) },
-                           width: Theme.menuWidthCompact)
+                           width: Theme.menuWidth)
             }
             HoldToCaptureButton(
                 title: "Capture “\(word)”",
@@ -124,6 +124,7 @@ struct TrainView: View {
                 Label(sessionSummary, icon: .train)
                     .font(.hkCaption.monospacedDigit())
                     .foregroundStyle(Theme.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
                     .help("A session is one sitting. Evaluate holds out each session in turn, so record every word again in a new session for a fair test.")
                 Spacer()
                 Button("New session", icon: .plus) { model.beginNewExperimentSession() }
@@ -232,7 +233,8 @@ private struct WordRow: View {
                                 .foregroundStyle(Theme.ink2)
                         }
                     }
-                    .opacity(hovering ? 0 : 1)
+                    // Moves aside for the trash button, so neither is drawn over the other.
+                    .padding(.trailing, hovering || isSelected ? Theme.chipHeight : 0)
                 }
                 .frame(height: Theme.chipHeight)
                 GeometryReader { geo in

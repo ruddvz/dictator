@@ -18,6 +18,12 @@ private struct MeetingNoteDocument: FileDocument {
 
 struct MeetingNotesView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.hubWindow) private var window
+    /// While recording, whether the words being said are open, or an earlier note is.
+    @State private var showsLive = true
+    /// The note whose transcript was opened or closed by hand. Otherwise it is open only when there
+    /// is no summary to read instead.
+    @State private var transcriptChoice: (note: UUID, isOpen: Bool)?
     @State private var searchText = ""
     @State private var pendingDeleteID: UUID?
     @State private var confirmRemoveUnreadableArchive = false
@@ -47,52 +53,36 @@ struct MeetingNotesView: View {
         }
     }
 
+    private var isLive: Bool { service.isCapturing || service.isFinalizing }
+
     var body: some View {
-        ScrollView {
-            PageColumn(maxWidth: Theme.homeWidth) {
-            PageHeader(title: "Meeting notes",
-                       subtitle: "Transcribe a meeting on this Mac, then draft a summary and action items.")
-
-            captureControls
-
-            if let draft = service.recoveredDraft {
-                interruptedDraftCard(draft)
-            }
-
-            if let message = service.message {
-                VStack(alignment: .leading, spacing: Theme.s2) {
-                    Label(message, icon: .warning)
-                        .font(.hkCallout)
-                        .foregroundStyle(Theme.finishing)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if service.archiveUnreadable {
-                        Button("Remove unreadable archive…") { confirmRemoveUnreadableArchive = true }
-                            .buttonStyle(SecondaryButtonStyle())
-                    }
-                    if service.draftArchiveUnreadable {
-                        Button("Remove unreadable meeting draft…") { confirmRemoveUnreadableDraft = true }
-                            .buttonStyle(SecondaryButtonStyle())
+        HubPage(.meetings, fillsWidth: true) {
+            recorder
+        } content: {
+            VStack(alignment: .leading, spacing: 0) {
+                if service.recoveredDraft != nil || service.message != nil {
+                    notices
+                        .padding(.horizontal, Theme.pageGutter)
+                        .padding(.top, Theme.sheetTop)
+                }
+                if hasNoNotesYet {
+                    // One empty state, not one per column.
+                    EmptyState(icon: .meetings, title: "No minutes taken yet",
+                               message: "Start a meeting and its transcript, summary and action items land here.")
+                        .frame(maxHeight: .infinity)
+                } else {
+                    HStack(alignment: .top, spacing: 0) {
+                        if !service.notes.isEmpty {
+                            rail.frame(width: Theme.railWidth)
+                            ColumnRule()
+                        }
+                        detail.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     }
                 }
-            }
-
-            if hasNoNotesYet {
-                // One empty state, not one per column.
-                EmptyState(icon: .meetings, title: "Your notes stay here",
-                           message: "Start a meeting and its transcript, summary and action items land here.")
-                    .padding(.top, Theme.sectionGap)
-                Spacer(minLength: 0)
-            } else {
-                HStack(alignment: .top, spacing: Theme.sectionGap) {
-                    notesList
-                        .frame(width: Theme.sideColumn)
-                        .frame(maxHeight: .infinity, alignment: .top)
-                    detail
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                }
-                .frame(minHeight: Theme.notesMinHeight, maxHeight: .infinity)
             }
         }
+        .onChange(of: service.isCapturing) { _, isCapturing in
+            if isCapturing { showsLive = true }
         }
         .fileExporter(isPresented: $isExporting, document: exportDocument,
                       contentType: .plainText, defaultFilename: exportFilename) { result in
@@ -160,81 +150,88 @@ struct MeetingNotesView: View {
         }
     }
 
-    /// The page's signature: a recorder-like control with a serif title, the source picker and
-    /// a sage Start. While capturing, the live waveform and level meter take the title's place.
-    private var captureControls: some View {
+    // MARK: Recorder
+
+    /// The band is the recorder. At rest it offers a source and Start; while capturing, the clock
+    /// runs in large serif figures and the window's silk moves with the meeting.
+    @ViewBuilder
+    private var recorder: some View {
         @Bindable var meeting = service
-        return HStack(spacing: Theme.s4) {
-            VStack(alignment: .leading, spacing: Theme.s2) {
-                if service.isCapturing {
-                    HStack(spacing: Theme.s2) {
-                        Glyph(.waveform)
-                            .hushIconSize(Theme.iconL)
-                            .foregroundStyle(Theme.listening)
-                            .symbolEffect(.variableColor.iterative, isActive: service.isCapturing)
-                        Text(captureStatusTitle).font(.hkTitle2)
+        if service.isCapturing {
+            HStack(alignment: .bottom, spacing: Theme.s5) {
+                VStack(alignment: .leading, spacing: Theme.s2) {
+                    StageStatus(text: captureStatusTitle)
+                        .accessibilityIdentifier("page.header")
+                    // The clock ticks on its own, so the notes below don't redraw with it.
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        Text(MeetingDigest.clock(context.date.timeIntervalSince(service.activeMeetingStartedAt ?? context.date)))
                     }
-                    HStack(spacing: Theme.s3) {
-                        LevelMeter(value: Double(service.activeAudioLevel))
-                            .frame(width: Theme.meterWidth)
-                            .accessibilityLabel("Meeting audio input level")
-                        Text(durationLabel(service.activeDuration))
-                            .font(.hkCallout.monospacedDigit())
-                            .foregroundStyle(Theme.ink2)
-                    }
-                } else if service.isFinalizing || service.isStarting {
-                    Text(service.isFinalizing ? "Saving the transcript" : "Getting ready").font(.hkTitle2)
-                    Text(service.isFinalizing ? "Finishing on this Mac…" : "Preparing local speech recognition…")
-                        .font(.hkCallout)
-                        .foregroundStyle(Theme.ink2)
-                } else {
-                    Text("Start a meeting").font(.hkTitle2)
-                    Text(audioSourceDescription)
-                        .font(.hkCallout)
-                        .foregroundStyle(Theme.ink2)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    .font(.hkClock.monospacedDigit())
+                    .tracking(-3.5)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .accessibilityLabel("Meeting length")
                 }
-            }
-            Spacer(minLength: Theme.s4)
-            if service.isCapturing {
+                Spacer(minLength: 0)
                 Button("Stop and save", icon: .stop) { service.stop(presentsResult: false) }
-                    .buttonStyle(PrimaryButtonStyle(tint: Theme.ink))
-            } else if service.isFinalizing {
+                    .buttonStyle(StageButtonStyle())
+            }
+        } else if service.isFinalizing {
+            StageHeader("Saving the transcript", subtitle: "Finishing on this Mac.") {
                 ProgressView().controlSize(.small)
-            } else if service.isStarting {
-                HStack(spacing: Theme.s2) {
-                    ProgressView().controlSize(.small)
-                    Button("Cancel", icon: .close) { service.cancelStarting() }
-                        .buttonStyle(SecondaryButtonStyle())
-                }
-            } else {
+            }
+        } else if service.isStarting {
+            StageHeader("Getting ready", subtitle: "Preparing speech recognition on this Mac.") {
+                Button("Cancel", icon: .close) { service.cancelStarting() }
+                    .buttonStyle(StageGhostButtonStyle())
+            }
+        } else {
+            StageHeader("Meeting notes", subtitle: "You talk, Dictator takes the minutes. " + audioSourceDescription) {
                 MenuPicker(selection: $meeting.audioSource,
                            options: MeetingAudioSource.allCases.map { ($0, $0.rawValue) },
-                           width: Theme.menuWidth)
+                           width: Theme.menuWidthCompact)
+                    .accessibilityLabel("What to record")
                 Button("Start", icon: .record, action: startMeeting)
-                    .buttonStyle(PrimaryButtonStyle())
+                    .buttonStyle(StageButtonStyle())
                     .disabled(model.captureGate.owner != nil || service.hasPendingDraftRecovery)
-                    .help(model.captureGate.owner != nil
-                          ? "Stop the active recording before starting a meeting"
-                          : service.hasPendingDraftRecovery
-                              ? "Recover or discard the interrupted transcript before starting"
-                              : "Start local meeting capture")
+                    .help(service.hasPendingDraftRecovery
+                          ? "Save or discard the recovered transcript before starting"
+                          : model.captureGate.owner != nil ? "Finish the current recording first"
+                          : "Record and transcribe a meeting on this Mac")
             }
         }
-        .padding(Theme.cardPaddingL)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.well, in: RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous)
-            .strokeBorder(service.isCapturing ? Theme.signalEdge : Theme.hairline, lineWidth: Theme.hairlineWidth))
-        .animation(Theme.snappy, value: service.isCapturing)
+    }
+
+    // MARK: Notices
+
+    private var notices: some View {
+        VStack(alignment: .leading, spacing: Theme.s4) {
+            if let draft = service.recoveredDraft { interruptedDraftCard(draft) }
+            if let message = service.message {
+                VStack(alignment: .leading, spacing: Theme.s2) {
+                    Label(message, icon: .warning)
+                        .font(.hkCallout)
+                        .foregroundStyle(Theme.finishing)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if service.archiveUnreadable {
+                        Button("Remove unreadable archive…") { confirmRemoveUnreadableArchive = true }
+                            .buttonStyle(SecondaryButtonStyle())
+                    }
+                    if service.draftArchiveUnreadable {
+                        Button("Remove unreadable meeting draft…") { confirmRemoveUnreadableDraft = true }
+                            .buttonStyle(SecondaryButtonStyle())
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: Theme.homeWidth, alignment: .leading)
     }
 
     private func interruptedDraftCard(_ draft: MeetingNotesDraft) -> some View {
         VStack(alignment: .leading, spacing: Theme.stackGap) {
             Label("Recovered unfinished meeting", icon: .undo)
                 .font(.hkTitle3)
-            Text("Partial transcript from \(draft.audioSource.rawValue.lowercased()), started \(draft.startedAt.formatted(date: .abbreviated, time: .shortened)), \(durationLabel(draft.duration)) long. Audio was not saved.")
+            Text("Partial transcript from \(draft.audioSource.rawValue.lowercased()), started \(draft.startedAt.formatted(date: .abbreviated, time: .shortened)), \(MeetingDigest.lengthLabel(draft.duration).lowercased()) long. Audio was not saved.")
                 .font(.hkCallout)
                 .foregroundStyle(Theme.ink2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -261,200 +258,255 @@ struct MeetingNotesView: View {
     }
 
     private var hasNoNotesYet: Bool {
-        filteredNotes.isEmpty && searchText.isEmpty && !service.isCapturing && !service.isStarting && !service.isFinalizing
+        service.notes.isEmpty && !isLive
     }
 
-    private var notesList: some View {
-        VStack(alignment: .leading, spacing: Theme.s3) {
-            SearchField(prompt: "Search notes", text: $searchText, width: nil,
-                        accessibilityLabel: "Search meeting notes")
+    // MARK: Minutes
 
-            if filteredNotes.isEmpty {
-                EmptyState(icon: searchText.isEmpty ? .document : .search,
-                           title: searchText.isEmpty ? "No notes yet" : "No matches",
-                           message: searchText.isEmpty ? "Your meetings land here." : "Try another word.")
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: Theme.s0) {
-                        ForEach(filteredNotes) { note in
-                            MeetingNoteRow(note: note, isSelected: service.selectedNoteID == note.id) {
-                                service.select(note.id)
-                            }
-                            .contextMenu {
-                                Button("Copy as Markdown") {
-                                    model.copyMeetingNote(note.id)
-                                    AccessibilityNotification.Announcement("Copied meeting note as Markdown").post()
-                                }
-                                Button("Export as Markdown…") {
-                                    model.exportMeetingNote(note.id)
-                                }
-                                Button("Rename speaker…") {
-                                    beginSpeakerRename(for: note)
-                                }
-                                .disabled(note.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || service.isGenerating)
-                                Divider()
-                                Button("Delete meeting note…", role: .destructive) {
-                                    pendingDeleteID = note.id
-                                }
-                            }
+    private var rail: some View {
+        VStack(alignment: .leading, spacing: Theme.s3) {
+            Text("Minutes")
+                .font(.hkCaption.weight(.medium))
+                .foregroundStyle(Theme.ink3)
+                .padding(.horizontal, Theme.s3)
+                .accessibilityAddTraits(.isHeader)
+            // Search is offered once there is more than a screen could show at a glance.
+            if service.notes.count > 4 || !searchText.isEmpty {
+                SearchField(prompt: "Search notes", text: $searchText, width: nil,
+                            accessibilityLabel: "Search meeting notes",
+                            onClose: searchText.isEmpty ? nil : { searchText = "" })
+                    .padding(.horizontal, Theme.s1)
+            }
+            ScrollView {
+                LazyVStack(spacing: Theme.s0) {
+                    if isLive {
+                        RailRow(isSelected: showsLive) { showsLive = true } content: { _ in
+                            railLabel(service.isFinalizing ? "Saving…" : "Being said now", detail: captureStatusTitle)
                         }
                     }
+                    ForEach(filteredNotes) { note in
+                        RailRow(isSelected: !(isLive && showsLive) && service.selectedNoteID == note.id) {
+                            showsLive = false
+                            service.select(note.id)
+                        } content: { _ in
+                            railLabel(note.title.isEmpty ? "Untitled meeting" : note.title,
+                                      detail: "\(Self.day(note.createdAt)), \(MeetingDigest.lengthLabel(note.duration).lowercased())")
+                        }
+                        .help(note.createdAt.formatted(date: .complete, time: .shortened))
+                        .contextMenu { noteActions(note) }
+                        .accessibilityAction(named: "Delete") { pendingDeleteID = note.id }
+                    }
                 }
-                .scrollIndicators(.never)
+                .padding(.bottom, Theme.s5)
+            }
+            .scrollIndicators(.never)
+            .overlay(alignment: .top) {
+                if filteredNotes.isEmpty, !searchText.isEmpty {
+                    Text("No notes match “\(searchText)”.")
+                        .font(.hkCaption)
+                        .foregroundStyle(Theme.ink3)
+                        .padding(Theme.s3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
+        .padding(.leading, Theme.pageGutter - Theme.s3)
+        .padding(.trailing, Theme.s4)
+        .padding(.top, Theme.sheetTop - Theme.s1)
+    }
+
+    private func railLabel(_ title: String, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: Theme.s0) {
+            Text(title).font(.hkDisplayS).foregroundStyle(Theme.ink)
+            Text(detail).font(.hkCaption).foregroundStyle(Theme.ink3)
+        }
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "Today", "Yesterday", "12 Nov".
+    private static func day(_ date: Date) -> String {
+        if Calendar.current.isDateInToday(date) { return "Today" }
+        if Calendar.current.isDateInYesterday(date) { return "Yesterday" }
+        return date.formatted(.dateTime.day().month(.abbreviated))
     }
 
     @ViewBuilder
     private var detail: some View {
-        if service.isCapturing || service.isFinalizing {
+        if isLive && showsLive {
             liveTranscript
         } else if let note = selectedNote {
-            noteEditor(note)
+            document(note).id(note.id)
         } else {
             EmptyState(icon: searchText.isEmpty ? .document : .search,
-                       title: searchText.isEmpty ? "Your notes stay here" : "Pick a note",
-                       message: searchText.isEmpty ? "Start a meeting. The transcript, summary and action items appear here."
-                           : "Select a matching note, or clear the search.")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                       title: searchText.isEmpty ? "Pick a note" : "No matches",
+                       message: searchText.isEmpty ? "Your minutes are on the left." : "Try another word, or clear the search.")
+                .frame(maxHeight: .infinity)
         }
     }
 
     private var liveTranscript: some View {
-        VStack(alignment: .leading, spacing: Theme.sectionTitleGap) {
-            SectionTitle(service.isFinalizing ? "Saving transcript" : "Live transcript")
-            ScrollView {
-                Text(service.transcriber.text.isEmpty ? "Listening…" : service.transcriber.text)
-                    .font(.hkBody)
-                    .lineSpacing(Theme.leading)
-                    .foregroundStyle(service.transcriber.text.isEmpty ? Theme.ink3 : Theme.ink)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
+        let words = service.transcriber.text
+        return FollowingScroll(text: words) {
+            VStack(alignment: .leading, spacing: Theme.s4) {
+                Text(words.isEmpty ? "Listening…" : words)
+                    .font(.hkReading)
+                    .lineSpacing(Theme.readingLeading)
+                    .foregroundStyle(words.isEmpty ? Theme.ink3 : Theme.ink)
                     .textSelection(.enabled)
-                    .padding(Theme.cardPadding)
+                Text("Audio is never written to disk.")
+                    .font(.hkCaption)
+                    .foregroundStyle(Theme.ink3)
             }
-            .frame(maxHeight: .infinity)
-            .surface(.outlined)
-            Text("Audio is never written to disk.")
-                .font(.hkCaption)
-                .foregroundStyle(Theme.ink3)
+            .frame(maxWidth: Theme.pageWidth, alignment: .topLeading)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .padding(.horizontal, Theme.pageGutter)
+            .padding(.top, Theme.sheetTop)
+            .padding(.bottom, Theme.s6)
         }
     }
 
-    private func noteEditor(_ note: MeetingNote) -> some View {
+    // MARK: Document
+
+    /// The minutes set as a page to read, where every word can still be edited.
+    private func document(_ note: MeetingNote) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Theme.sectionGap) {
-                HStack(alignment: .firstTextBaseline, spacing: Theme.s2) {
-                    VStack(alignment: .leading, spacing: Theme.s1) {
-                        TextField("Meeting title", text: binding(for: note, keyPath: \.title))
-                            .font(.hkTitle2)
-                            .textFieldStyle(.plain)
-                        HStack(spacing: Theme.s3) {
-                            Text(note.createdAt.formatted(date: .abbreviated, time: .shortened))
-                            Text(durationLabel(note.duration))
-                            Text("On this Mac")
-                        }
-                        .font(.hkCallout)
-                        .foregroundStyle(Theme.ink2)
+            VStack(alignment: .leading, spacing: Theme.s6) {
+                VStack(alignment: .leading, spacing: Theme.s2) {
+                    HStack(spacing: Theme.s2) {
+                        Text("\(note.createdAt.formatted(date: .long, time: .shortened)), \(MeetingDigest.lengthLabel(note.duration).lowercased())")
+                            .font(.hkCaption.monospacedDigit())
+                            .foregroundStyle(Theme.ink3)
+                        Spacer(minLength: Theme.s1)
+                        Menu { noteActions(note) } label: { Glyph(.more) }
+                            .menuStyle(.button)
+                            .buttonStyle(IconButtonStyle())
+                            .menuIndicator(.hidden)
+                            .fixedSize()
+                            .help("Export, copy or delete this note")
+                            .accessibilityLabel("Actions for this note")
                     }
-                    Spacer(minLength: Theme.s1)
-                    Menu {
-                        Button("Export transcript…", systemImage: "doc.text") {
-                            beginExport(note.transcript, title: note.title)
-                        }
-                        Button("Export as Markdown…", systemImage: "doc.richtext") {
-                            model.exportMeetingNote(note.id)
-                        }
-                        Button("Copy as Markdown", systemImage: "doc.on.doc") {
-                            model.copyMeetingNote(note.id)
-                            AccessibilityNotification.Announcement("Copied meeting note as Markdown").post()
-                        }
-                        Divider()
-                        Button("Rename speaker…", systemImage: "pencil") {
-                            beginSpeakerRename(for: note)
-                        }
-                        .disabled(note.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || service.isGenerating)
-                        if MeetingSpeakerFormatter.detectedSpeakers(in: note.transcript).isEmpty {
-                            Button("Format speaker turns", systemImage: "list.bullet") {
-                                formatSpeakerTurns(for: note)
-                            }
-                            .disabled(note.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || service.isGenerating)
-                        }
-                        Divider()
-                        Button("Delete meeting note…", systemImage: "trash", role: .destructive) {
-                            pendingDeleteID = note.id
-                        }
-                    } label: {
-                        Glyph(.more)
-                    }
-                    .menuStyle(.button)
-                    .buttonStyle(IconButtonStyle())
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .help("More meeting note actions")
+                    TextField("Untitled meeting", text: binding(for: note, keyPath: \.title), axis: .vertical)
+                        .font(.hkDocTitle)
+                        .tracking(-1.3)
+                        .textFieldStyle(.plain)
+                        .accessibilityLabel("Meeting title")
                 }
 
+                noteSection("Summary", text: binding(for: note, keyPath: \.summary), font: .hkReading,
+                            lineSpacing: Theme.readingLeading, empty: "A few lines on what was decided.",
+                            action: "Draft summary") {
+                    await service.generateSummary(for: note.id, with: model.localTransformService)
+                }
+                noteSection("Action items", text: binding(for: note, keyPath: \.actionItems), font: .hkBody,
+                            lineSpacing: Theme.readingLeading, empty: "Who does what, next.",
+                            action: "Find action items") {
+                    await service.generateActionItems(for: note.id, with: model.localTransformService)
+                }
                 if !model.localTransformService.modelIsAvailable {
                     Label(model.localTransformService.availabilityMessage, icon: .info)
                         .font(.hkCaption)
                         .foregroundStyle(Theme.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-
-                if service.isGenerating {
-                    ProgressView("Drafting on this Mac…").font(.hkCaption).controlSize(.small)
-                }
-
-                noteSection("Summary", text: binding(for: note, keyPath: \.summary), minHeight: Theme.editorShort,
-                            empty: "A few lines on what was decided.") {
-                    Button("Draft", icon: .sparkle) {
-                        Task { await service.generateSummary(for: note.id, with: model.localTransformService) }
-                    }
-                    .buttonStyle(SecondaryButtonStyle())
-                    .disabled(!canGenerate || model.localTransformService.isTransforming)
-                }
-                noteSection("Action items", text: binding(for: note, keyPath: \.actionItems), minHeight: Theme.editorShort,
-                            empty: "Who does what, next.") {
-                    Button("Extract", icon: .list) {
-                        Task { await service.generateActionItems(for: note.id, with: model.localTransformService) }
-                    }
-                    .buttonStyle(SecondaryButtonStyle())
-                    .disabled(!canGenerate || model.localTransformService.isTransforming)
-                }
-                noteSection("Transcript", text: binding(for: note, keyPath: \.transcript), minHeight: Theme.editorTall,
-                            empty: "") {
-                    Text("\(note.transcript.count.formatted()) characters")
-                        .font(.hkMeta.monospacedDigit())
-                        .foregroundStyle(Theme.ink3)
-                }
+                transcriptSection(note)
             }
+            .frame(maxWidth: Theme.pageWidth, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Theme.pageGutter)
+            .padding(.top, Theme.sheetTop - Theme.s1)
+            .padding(.bottom, Theme.s7)
         }
         .scrollIndicators(.automatic)
     }
 
-    private func noteSection<Trailing: View>(_ title: String, text: Binding<String>, minHeight: CGFloat, empty: String,
-                                             @ViewBuilder trailing: () -> Trailing) -> some View {
-        VStack(alignment: .leading, spacing: Theme.sectionTitleGap) {
-            SectionTitle(title) { trailing() }
-            ZStack(alignment: .topLeading) {
-                if text.wrappedValue.isEmpty && !empty.isEmpty {
-                    Text(empty)
-                        .font(.hkBody)
-                        .foregroundStyle(Theme.ink3)
-                        .padding(.horizontal, Theme.s3 + Theme.textEditorInset)
-                        .padding(.vertical, Theme.s3)
-                        .allowsHitTesting(false)
-                }
-                TextEditor(text: text)
-                    .font(.hkBody)
-                    .lineSpacing(Theme.leading)
-                    .scrollContentBackground(.hidden)
-                    .frame(minHeight: minHeight)
-                    .padding(Theme.s3)
-                    .disabled(service.isGenerating)
-                    .accessibilityLabel("\(title) for meeting note")
-                    .accessibilityHint("Edit this section of the selected meeting note.")
+    private func noteSection(_ title: String, text: Binding<String>, font: Font, lineSpacing: CGFloat, empty: String,
+                             action: String, run: @escaping () async -> Void) -> some View {
+        VStack(alignment: .leading, spacing: Theme.s2) {
+            HStack(spacing: Theme.s2) {
+                Text(title)
+                    .font(.hkCallout.weight(.medium))
+                    .foregroundStyle(Theme.signal)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: Theme.s2)
+                if service.isGenerating { ProgressView().controlSize(.small).accessibilityLabel("Working") }
+                Button(action, icon: .sparkle) { Task { await run() } }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .disabled(!canGenerate || model.localTransformService.isTransforming)
+                    .help(text.wrappedValue.isEmpty ? "Written from the transcript, on this Mac"
+                          : "Writes it again from the transcript and replaces what is here")
             }
-            .surface(.outlined)
+            .frame(minHeight: Theme.controlHeight)
+            GrowingEditor(text: text, font: font, lineSpacing: lineSpacing, minHeight: Theme.fieldHeight,
+                          placeholder: empty, label: title,
+                          hint: "Edit this part of the note.")
+                .disabled(service.isGenerating)
         }
+        .padding(.top, Theme.s4)
+        .overlay(alignment: .top) { RowDivider() }
+    }
+
+    private func transcriptSection(_ note: MeetingNote) -> some View {
+        let isOpen = transcriptChoice?.note == note.id ? transcriptChoice?.isOpen == true
+            : note.summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return VStack(alignment: .leading, spacing: Theme.s4) {
+            HStack(spacing: Theme.s2) {
+                Button {
+                    withAnimation(Theme.gentle) { transcriptChoice = (note.id, !isOpen) }
+                } label: {
+                    HStack(spacing: Theme.s2) {
+                        Glyph(.chevronDown, size: Theme.iconS).rotationEffect(.degrees(isOpen ? 0 : -90))
+                        Text(isOpen ? "Transcript" : "Read the transcript")
+                    }
+                    .font(.hkCallout.weight(.medium))
+                    .foregroundStyle(Theme.signal)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel("Transcript")
+                .accessibilityValue(isOpen ? "Shown" : "Hidden")
+                if window.width >= Theme.narrowWindow {
+                    Text("\(MeetingDigest.wordCount(note.transcript).formatted()) words")
+                        .font(.hkMeta.monospacedDigit())
+                        .foregroundStyle(Theme.ink3)
+                }
+                Spacer(minLength: Theme.s2)
+                CopyButton { model.copyMeetingNote(note.id) }
+                Button("Export…", icon: .share) { model.exportMeetingNote(note.id) }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .help("Save the whole note as a Markdown file")
+            }
+            if isOpen {
+                GrowingEditor(text: binding(for: note, keyPath: \.transcript), font: .hkBody,
+                              lineSpacing: Theme.readingLeading, minHeight: Theme.editorShort,
+                              placeholder: "Nothing was heard.", label: "Transcript",
+                              hint: "Edit the transcript.")
+                    .disabled(service.isGenerating)
+                    .transition(.opacity)
+            }
+        }
+        .padding(.top, Theme.s4)
+        .overlay(alignment: .top) { RowDivider() }
+    }
+
+    @ViewBuilder
+    private func noteActions(_ note: MeetingNote) -> some View {
+        Button("Copy as Markdown", systemImage: "doc.on.doc") {
+            model.copyMeetingNote(note.id)
+            AccessibilityNotification.Announcement("Copied meeting note as Markdown").post()
+        }
+        Button("Export as Markdown…", systemImage: "doc.richtext") { model.exportMeetingNote(note.id) }
+        Button("Export transcript only…", systemImage: "doc.text") { beginExport(note.transcript, title: note.title) }
+        Divider()
+        let hasNoTranscript = note.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        Button("Rename speaker…", systemImage: "pencil") { beginSpeakerRename(for: note) }
+            .disabled(hasNoTranscript || service.isGenerating)
+        if MeetingSpeakerFormatter.detectedSpeakers(in: note.transcript).isEmpty {
+            Button("Format speaker turns", systemImage: "list.bullet") { formatSpeakerTurns(for: note) }
+                .disabled(hasNoTranscript || service.isGenerating)
+        }
+        Divider()
+        Button("Delete meeting note…", systemImage: "trash", role: .destructive) { pendingDeleteID = note.id }
     }
 
     private var canGenerate: Bool {
@@ -486,22 +538,6 @@ struct MeetingNotesView: View {
 
     private func startMeeting() {
         model.startMeeting()
-    }
-
-    private func binding<Value>(for note: MeetingNote, keyPath: WritableKeyPath<MeetingNote, Value>) -> Binding<Value> {
-        Binding(
-            get: { service.notes.first(where: { $0.id == note.id })?[keyPath: keyPath] ?? note[keyPath: keyPath] },
-            set: { value in
-                guard var updated = service.notes.first(where: { $0.id == note.id }) else { return }
-                updated[keyPath: keyPath] = value
-                service.updateNote(updated)
-            })
-    }
-
-    private func beginExport(_ text: String, title: String) {
-        exportFilename = title.replacingOccurrences(of: "/", with: "-")
-        exportDocument = MeetingNoteDocument(text: text)
-        isExporting = true
     }
 
     private func beginSpeakerRename(for note: MeetingNote) {
@@ -598,45 +634,19 @@ struct MeetingNotesView: View {
         .frame(width: 400)
     }
 
-    private func durationLabel(_ seconds: TimeInterval) -> String {
-        let totalSeconds = max(0, Int(seconds.rounded()))
-        if totalSeconds < 60 { return "\(totalSeconds)s" }
-        let minutes = totalSeconds / 60
-        if minutes < 60 { return "\(minutes)m" }
-        return "\(minutes / 60)h \(minutes % 60)m"
+    private func binding<Value>(for note: MeetingNote, keyPath: WritableKeyPath<MeetingNote, Value>) -> Binding<Value> {
+        Binding(
+            get: { service.notes.first(where: { $0.id == note.id })?[keyPath: keyPath] ?? note[keyPath: keyPath] },
+            set: { value in
+                guard var updated = service.notes.first(where: { $0.id == note.id }) else { return }
+                updated[keyPath: keyPath] = value
+                service.updateNote(updated)
+            })
     }
-}
 
-/// One note in the list: title, first line, and date, with a selection fill like the sidebar.
-private struct MeetingNoteRow: View {
-    var note: MeetingNote
-    var isSelected: Bool
-    var action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: Theme.s0) {
-                let title = note.title.trimmingCharacters(in: .whitespacesAndNewlines)
-                Text(title.isEmpty ? "Untitled meeting" : title).font(.hkRowTitle).lineLimit(1)
-                Text(note.transcript.isEmpty ? "No transcript" : note.transcript)
-                    .font(.hkCaption)
-                    .foregroundStyle(Theme.ink2)
-                    .lineLimit(1)
-                Text(note.createdAt.formatted(date: .abbreviated, time: .shortened))
-                    .font(.hkMeta)
-                    .foregroundStyle(Theme.ink3)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Theme.s3)
-            .padding(.vertical, Theme.s3)
-            .background(isSelected ? Theme.selection : hovering ? Theme.hover : .clear,
-                        in: RoundedRectangle(cornerRadius: Theme.r3, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .animation(Theme.fade, value: hovering)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    private func beginExport(_ text: String, title: String) {
+        exportFilename = title.replacingOccurrences(of: "/", with: "-")
+        exportDocument = MeetingNoteDocument(text: text)
+        isExporting = true
     }
 }

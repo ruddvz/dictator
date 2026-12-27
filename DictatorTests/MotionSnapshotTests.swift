@@ -2,43 +2,37 @@ import SwiftUI
 import XCTest
 @testable import Dictator
 
-/// Renders Home's voice band in every state to PNG when TEST_RUNNER_DICTATOR_SNAPSHOT_DIR is set, so the
-/// motion can be reviewed frame by frame. Skipped otherwise.
+/// Renders the stage in every state to PNG when TEST_RUNNER_DICTATOR_SNAPSHOT_DIR is set, so the silk
+/// can be reviewed without speaking. Skipped otherwise.
 @MainActor
 final class MotionSnapshotTests: XCTestCase {
-    func testRenderHomeBand() throws {
+    func testRenderStage() throws {
         guard let dir = (ProcessInfo.processInfo.environment["DICTATOR_SNAPSHOT_DIR"] ?? ProcessInfo.processInfo.environment["TEST_RUNNER_DICTATOR_SNAPSHOT_DIR"]) else {
-            throw XCTSkip("Set TEST_RUNNER_DICTATOR_SNAPSHOT_DIR to render the Home band")
+            throw XCTSkip("Set TEST_RUNNER_DICTATOR_SNAPSHOT_DIR to render the stage")
         }
-        let size = CGSize(width: 820, height: 172)
-        let states: [(String, BreathRibbon.Mode, Float, Bool, String)] = [
-            ("rest", .rest, 0, false, "Hold fn and talk."),
-            ("hover", .rest, 0, true, "Hold fn and talk."),
-            ("waiting", .waiting, 0, false, "Opening the microphone…"),
-            ("whisper", .live, 0.4, false, "Listening."),
-            ("live", .live, 0.75, false, "Listening."),
-            ("working", .working, 0, false, "Writing it down…"),
+        let size = CGSize(width: 820, height: 330)
+        let states: [(name: String, level: Float, isWorking: Bool, status: String, line: String)] = [
+            ("rest", 0, false, "Good morning. Ready when you are.", "Hold fn and talk."),
+            ("waiting", 0, true, "One moment", "Opening the microphone…"),
+            ("whisper", 0.15, false, "Listening on this Mac", "Listening."),
+            ("live", 0.75, false, "Listening on this Mac", "Listening."),
+            ("working", 0, true, "Almost there", Wording.writing),
         ]
-        for (state, mode, level, inviting, line) in states {
+        for state in states {
             for scheme in [ColorScheme.light, .dark] {
-                let band = ZStack(alignment: .leading) {
-                    VoiceBandBackdrop(level: level, mode: mode, visible: true, inviting: inviting)
-                    VStack(alignment: .leading, spacing: Theme.s2) {
-                        Text(line).font(.display(34)).tracking(-0.5).foregroundStyle(Theme.heroInk)
-                        Text("In any app. Double-tap for hands-free. Nothing leaves this Mac.")
-                            .font(.hkCallout).foregroundStyle(Theme.heroInk2)
-                    }
-                    .padding(.horizontal, Theme.s6)
+                let stage = VStack(alignment: .leading, spacing: Theme.s4) {
+                    StageStatus(text: state.status)
+                    Text(state.line).font(.display(58)).tracking(-1.4)
+                    Button("Dictate") {}.buttonStyle(StageButtonStyle())
                 }
-                .frame(width: size.width - 40, height: 148)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Theme.r2, style: .continuous)
-                    .strokeBorder(Theme.heroInk.opacity(0.08), lineWidth: 1))
+                .padding(Theme.stagePadding)
+                .frame(width: size.width - 40, height: Theme.bandHome, alignment: .leading)
+                .stage { SilkView(pattern: .home, energy: SilkView.energy(level: state.level), isWorking: state.isWorking) }
                 .frame(width: size.width, height: size.height)
-                .background(Theme.paper)
+                .background(Theme.sheet)
                 .environment(\.colorScheme, scheme)
-                try render(band, size: size, scheme: scheme,
-                           to: URL(fileURLWithPath: dir).appending(path: "band-\(state)-\(scheme == .dark ? "dark" : "light").png"))
+                try render(stage, size: size, scheme: scheme,
+                           to: URL(fileURLWithPath: dir).appending(path: "stage-\(state.name)-\(scheme == .dark ? "dark" : "light").png"))
             }
         }
     }
@@ -52,7 +46,7 @@ final class MotionSnapshotTests: XCTestCase {
         window.setFrameOrigin(NSPoint(x: -5000, y: -5000))
         window.orderFrontRegardless()
         hosting.layoutSubtreeIfNeeded()
-        // Let the ribbons run a few frames so a live one has opened up.
+        // The silk is drawn off the main thread and fades in; give it time to arrive.
         RunLoop.main.run(until: Date().addingTimeInterval(0.8))
         guard let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { return XCTFail("render") }
         hosting.cacheDisplay(in: hosting.bounds, to: rep)

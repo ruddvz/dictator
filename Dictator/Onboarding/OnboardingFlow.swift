@@ -20,7 +20,7 @@ enum OnboardingStep: Int, CaseIterable, Identifiable, Sendable {
         case .permissions: "Three permissions"
         case .micTest: "Check your microphone"
         case .shortcut: "Your dictation key"
-        case .practice: "Try one dictation"
+        case .practice: "Give your first order"
         case .whisper: "Now whisper it"
         }
     }
@@ -279,6 +279,32 @@ enum CleanupPreview {
     struct Word: Equatable, Sendable {
         var text: String
         var removed: Bool
+    }
+
+    /// One mark on the proof of a sentence.
+    struct Edit: Equatable, Sendable {
+        enum Kind: Equatable, Sendable { case kept, struck, added }
+        var text: String
+        var kind: Kind
+    }
+
+    /// The sentence as an editor would mark it up: what stays, as the cleaned text spells it, what is
+    /// struck where it stands, and what cleanup put in.
+    static func edits(raw: String, cleaned: String) -> [Edit] {
+        let final = cleaned.split(whereSeparator: \.isWhitespace).map(String.init)
+        var edits: [Edit] = []
+        var next = 0
+        for word in words(raw: raw, cleaned: cleaned) {
+            guard !word.removed else { edits.append(Edit(text: word.text, kind: .struck)); continue }
+            while next < final.count, bare(final[next]) != bare(word.text) {
+                edits.append(Edit(text: final[next], kind: .added))
+                next += 1
+            }
+            guard next < final.count else { continue }
+            edits.append(Edit(text: final[next], kind: .kept))
+            next += 1
+        }
+        return edits + final[next...].map { Edit(text: $0, kind: .added) }
     }
 
     /// The spoken words in order, each marked removed when the cleaned text doesn't keep it.
