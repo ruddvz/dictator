@@ -281,14 +281,16 @@ struct PillStage: View, Animatable {
             light.fill(sheet, with: .linearGradient(
                 Gradient(stops: [.init(color: palette.pale.opacity(strength), location: 0),
                                  .init(color: glow.opacity(strength), location: 0.4),
-                                 .init(color: glow.opacity(strength * (0.75 - 0.25 * gathers)), location: 1)]),
+                                 .init(color: glow.opacity(strength * (0.75 - 0.25 * gathers)), location: 0.86),
+                                 .init(color: glow.opacity(0), location: 1)]),
                 startPoint: from, endPoint: to))
 
             let bright = 0.75 - 0.16 * Double(index)
             let thread = GraphicsContext.Shading.linearGradient(
                 Gradient(stops: [.init(color: palette.bright.opacity(bright), location: 0),
                                  .init(color: palette.pale.opacity(bright * 0.8), location: 0.55),
-                                 .init(color: palette.pale.opacity(bright * (0.35 - 0.25 * gathers)), location: 1)]),
+                                 .init(color: palette.pale.opacity(bright * (0.35 - 0.25 * gathers)), location: 0.9),
+                                 .init(color: palette.pale.opacity(0), location: 1)]),
                 startPoint: from, endPoint: to)
             for (across, lineWidth) in Self.threads {
                 let points = zip(upper, lower).map { CGPoint(x: $0.x, y: $0.y + ($1.y - $0.y) * CGFloat(across)) }

@@ -122,6 +122,7 @@ enum Theme {
     static let settingsNavWidth: CGFloat = 160
     static let menuWidth: CGFloat = 196
     static let menuWidthCompact: CGFloat = 160 // menus that share a line with a field
+    static let shortSidebarHeight: CGFloat = 720 // below this the setup card shows only the next step
     static let buttonMinWidth: CGFloat = 96  // trailing buttons in a settings column
     static let detailWidth: CGFloat = 440    // settings-row label + detail column
     static let readingWidth: CGFloat = 560   // subtitles and paragraphs

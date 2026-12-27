@@ -1,5 +1,13 @@
 # Dictator progress
 
+## In progress: checking 2.0 on the Mac (2026-12-28)
+
+- Merged main (Whisper engine, writing structure, batch queue, speaker tools) into the 2.0 branch; 501 tests, 10 skipped, 0 failures. Data backed up first to `~/Dictator-backups/2026-12-27-before-2.0/`.
+- Seen live in the installed app (build 277): every hub page, light and dark, Settings sections and search, Shortcuts sheet, setup tour, Silent Lab, menu bar menu, one real fn dictation, permissions kept, idle CPU under 0.5%.
+- Fixed: blank menu bar card (macOS 27 hides menu pictures), drop-down ticks (same cause), Train trash over count, truncated labels, setup card in short windows, ribbon end, repeated limits in New transform.
+- NOT yet seen live: those fixes (signing was waiting at a keychain prompt on a locked Mac). Checked by tests and drawn pictures only.
+- Open: dictation tests with the owner (CHECK_ON_MAC section 3), meeting recording, keyboard/VoiceOver/Reduce Motion, README pictures, delete the sample word "Figma" from Vocabulary (added while testing), `sudo xcodebuild -runFirstLaunch` so `install.sh` works.
+
 ## Completed: versions and README for 2.0 (2026-12-27)
 
 - Version 2.0.0 Silk. Every build now has its own number (the number of commits) and shows its commit in Settings → About; `install.sh` says which version replaces which. New: `CHANGELOG.md`, `Scripts/version.sh`, `Scripts/release.sh`, `AppVersion.swift`.

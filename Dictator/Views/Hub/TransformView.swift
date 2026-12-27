@@ -621,7 +621,6 @@ private struct WritingStylePresetEditor: View {
     var body: some View {
         EditorSheet(title: isNew ? "New transform" : "Edit transform",
                     subtitle: "Rewrites text on this Mac with your instruction.",
-                    note: "Name up to 32 characters, instruction up to 500.",
                     primaryTitle: isNew ? "Create" : "Save", canSave: canSave, onSave: save) {
             SheetField(label: "Name", prompt: "For example: Warm and concise", text: $name,
                        hint: "\(name.count) / 32 characters", autofocus: isNew)

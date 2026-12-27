@@ -426,15 +426,10 @@ struct MenuPicker<Value: Hashable>: View {
         Menu {
             ForEach(options.indices, id: \.self) { index in
                 let option = options[index]
-                Button {
-                    selection = option.value
-                } label: {
-                    if option.value == selection {
-                        Label(option.title, systemImage: "checkmark")
-                    } else {
-                        Text(option.title)
-                    }
-                }
+                // A toggle gets the system's own checkmark. A checkmark picture in the label
+                // is hidden by macOS 27.
+                Toggle(option.title, isOn: Binding(get: { option.value == selection },
+                                                   set: { _ in selection = option.value }))
             }
         } label: {
             MenuPickerLabel(title: options.first(where: { $0.value == selection })?.title ?? "Choose",

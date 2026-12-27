@@ -79,6 +79,9 @@ struct ContentView: View {
     @AppStorage("showsSilentLab") private var showsLab = false
     private var labIsOpen: Bool { showsLab || Self.labScreens.contains(model.screen) }
 
+    /// True in a window too short for every setup step and the Silent Lab row together.
+    @State private var isShort = false
+
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
             BrandLockup(collapsed: collapsed, live: model.audio.isRunning)
@@ -101,7 +104,7 @@ struct ContentView: View {
 
             VStack(alignment: .leading, spacing: Theme.s1) {
                 if !collapsed {
-                    SetupChecklist()
+                    SetupChecklist(nextStepOnly: isShort)
                         .padding(.bottom, Theme.s2)
                         .transition(.opacity)
                 }
@@ -110,6 +113,7 @@ struct ContentView: View {
             }
             .padding([.horizontal, .bottom], Theme.s3)
         }
+        .onGeometryChange(for: Bool.self) { $0.size.height < Theme.shortSidebarHeight } action: { isShort = $0 }
     }
 
     private func row(_ screen: AppModel.Screen) -> some View {
@@ -351,6 +355,7 @@ private struct SidebarItem: View {
 
 /// First-run steps for voice dictation. Hides itself once every step is done.
 private struct SetupChecklist: View {
+    var nextStepOnly = false
     @Environment(AppModel.self) private var model
     @State private var microphoneGranted = false
     @State private var speechGranted = false
@@ -370,7 +375,7 @@ private struct SetupChecklist: View {
             Step(title: "Allow microphone", isDone: microphoneGranted, opens: .dictation, permission: .microphone),
         ]
         if !usesDownloadedParakeet {
-            steps.append(Step(title: "Allow speech recognition", isDone: speechGranted,
+            steps.append(Step(title: "Allow Apple Speech", isDone: speechGranted,
                               opens: .dictation, permission: .speechRecognition))
         }
         steps.append(Step(title: "Enable typing into apps", isDone: model.insertion.isEnabled,
@@ -390,7 +395,8 @@ private struct SetupChecklist: View {
         let completed = steps.filter(\.isDone).count
         Group {
             if completed < steps.count {
-                VStack(alignment: .leading, spacing: Theme.s2) {
+                // Kept tight, so the Silent Lab row above still shows in the smallest window.
+                VStack(alignment: .leading, spacing: Theme.s1) {
                     HStack {
                         Text("Get set up").font(.hkCaption.weight(.semibold))
                         Spacer()
@@ -407,7 +413,7 @@ private struct SetupChecklist: View {
                         }
                     }
                     .frame(height: Theme.progressHeight)
-                    ForEach(steps) { step in
+                    ForEach(nextStepOnly ? Array(steps.filter { !$0.isDone }.prefix(1)) : steps) { step in
                         ChecklistStep(title: step.title, isDone: step.isDone) {
                             if let permission = step.permission {
                                 request(permission)

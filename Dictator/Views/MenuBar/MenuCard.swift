@@ -65,6 +65,21 @@ struct MenuCard: View {
         .environment(\.colorScheme, .dark)
     }
 
+    // MARK: Showing it
+
+    /// macOS 27 hides menu item pictures unless the item asks to keep its own, which left the card
+    /// blank. SwiftUI has no way to ask at full size, so the item is asked as the menu opens.
+    @MainActor static func keepVisible(in menu: NSMenu) {
+        // The property arrived with the macOS 27 SDK; older Xcodes must still build.
+        #if compiler(>=6.4)
+        if #available(macOS 27.0, *) {
+            for item in menu.items where item.image?.size == size {
+                item.preferredImageVisibility = .visible
+            }
+        }
+        #endif
+    }
+
     // MARK: Picture
 
     @MainActor private static let silkImage = SilkPattern.home.still(size: size, scale: 2)

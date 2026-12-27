@@ -21,6 +21,9 @@ A new look for everything you see, and a voice to match the name.
 
 **Fixed**
 
+- The card at the top of the menu bar menu shows again on macOS 27, and drop-downs keep their tick beside the chosen item.
+- Silent Lab no longer draws the trash button over a word's count or cuts off labels, and the setup card stays out of the way in small windows.
+- The ribbon in the dictation bar fades out instead of stopping at a hard edge.
 - Text contrast in light mode, on every surface.
 - Files put an old transcript back each time you opened it, and accepted files that are not recordings.
 - Earlier meeting notes couldn't be read while a meeting was being recorded.

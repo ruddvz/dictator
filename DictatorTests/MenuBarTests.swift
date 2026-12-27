@@ -49,4 +49,21 @@ final class MenuBarTests: XCTestCase {
         XCTAssertEqual(image.size.width, MenuCard.size.width, accuracy: 0.5)
         XCTAssertEqual(image.size.height, MenuCard.size.height, accuracy: 0.5)
     }
+
+    #if compiler(>=6.4)
+    /// macOS 27 hides menu item pictures by default, which left the card blank.
+    @MainActor
+    func testTheCardAsksToStayVisibleAndOtherPicturesAreLeftAlone() throws {
+        guard #available(macOS 27.0, *) else { throw XCTSkip("Menus hide pictures from macOS 27") }
+        let menu = NSMenu()
+        let card = NSMenuItem()
+        card.image = NSImage(size: MenuCard.size)
+        let other = NSMenuItem()
+        other.image = NSImage(size: NSSize(width: 16, height: 16))
+        menu.items = [card, other]
+        MenuCard.keepVisible(in: menu)
+        XCTAssertEqual(card.preferredImageVisibility, .visible)
+        XCTAssertEqual(other.preferredImageVisibility, .automatic)
+    }
+    #endif
 }
