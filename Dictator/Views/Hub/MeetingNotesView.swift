@@ -32,6 +32,9 @@ struct MeetingNotesView: View {
     @State private var exportDocument: MeetingNoteDocument?
     @State private var exportFilename = "Dictator Meeting Notes"
     @State private var isExporting = false
+    @State private var speakerRenameNoteID: UUID?
+    @State private var speakerOldLabel = ""
+    @State private var speakerNewLabel = ""
 
     private var service: MeetingNotesService { model.meetingNotes }
     private var selectedNote: MeetingNote? {
@@ -134,6 +137,11 @@ struct MeetingNotesView: View {
         .onAppear {
             service.transforms = model.localTransformService
             if service.selectedNoteID == nil { service.select(service.notes.first?.id) }
+        }
+        .sheet(isPresented: Binding(
+            get: { speakerRenameNoteID != nil },
+            set: { if !$0 { speakerRenameNoteID = nil } })) {
+            speakerRenameSheet
         }
         .onChange(of: searchText) { _, _ in
             if selectedNote == nil {
@@ -483,15 +491,28 @@ struct MeetingNotesView: View {
 
     @ViewBuilder
     private func noteActions(_ note: MeetingNote) -> some View {
-        Button("Copy as Markdown", systemImage: "doc.on.doc") { model.copyMeetingNote(note.id) }
+        Button("Copy as Markdown", systemImage: "doc.on.doc") {
+            model.copyMeetingNote(note.id)
+            AccessibilityNotification.Announcement("Copied meeting note as Markdown").post()
+        }
         Button("Export as Markdown…", systemImage: "doc.richtext") { model.exportMeetingNote(note.id) }
         Button("Export transcript only…", systemImage: "doc.text") { beginExport(note.transcript, title: note.title) }
+        Divider()
+        let hasNoTranscript = note.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        Button("Rename speaker…", systemImage: "pencil") { beginSpeakerRename(for: note) }
+            .disabled(hasNoTranscript || service.isGenerating)
+        if MeetingSpeakerFormatter.detectedSpeakers(in: note.transcript).isEmpty {
+            Button("Format speaker turns", systemImage: "list.bullet") { formatSpeakerTurns(for: note) }
+                .disabled(hasNoTranscript || service.isGenerating)
+        }
         Divider()
         Button("Delete meeting note…", systemImage: "trash", role: .destructive) { pendingDeleteID = note.id }
     }
 
     private var canGenerate: Bool {
-        selectedNote != nil && !service.isCapturing && !service.isFinalizing && !service.isGenerating &&
+        guard let selectedNote else { return false }
+        return !selectedNote.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            !service.isCapturing && !service.isFinalizing && !service.isGenerating &&
             model.localTransformService.modelIsAvailable
     }
 
@@ -517,6 +538,100 @@ struct MeetingNotesView: View {
 
     private func startMeeting() {
         model.startMeeting()
+    }
+
+    private func beginSpeakerRename(for note: MeetingNote) {
+        let detected = MeetingSpeakerFormatter.detectedSpeakers(in: note.transcript)
+        speakerOldLabel = detected.first ?? "Speaker 1"
+        speakerNewLabel = ""
+        speakerRenameNoteID = note.id
+    }
+
+    private func formatSpeakerTurns(for note: MeetingNote) {
+        var updated = note
+        let formatted = MeetingSpeakerFormatter.formatSpeakerTurns(in: note.transcript)
+        guard formatted != note.transcript else { return }
+        updated.transcript = formatted
+        service.updateNote(updated)
+    }
+
+    private func applySpeakerRename() {
+        guard let noteID = speakerRenameNoteID,
+              var note = service.notes.first(where: { $0.id == noteID }) else {
+            speakerRenameNoteID = nil
+            return
+        }
+        let renamed = MeetingSpeakerFormatter.renameSpeaker(in: note.transcript,
+                                                            from: speakerOldLabel,
+                                                            to: speakerNewLabel)
+        if renamed != note.transcript {
+            note.transcript = renamed
+            service.updateNote(note)
+        }
+        speakerRenameNoteID = nil
+    }
+
+    @ViewBuilder
+    private var speakerRenameSheet: some View {
+        let targetNote = speakerRenameNoteID.flatMap { id in service.notes.first(where: { $0.id == id }) }
+        let detected = targetNote.map { MeetingSpeakerFormatter.detectedSpeakers(in: $0.transcript) } ?? []
+        let trimmedOld = speakerOldLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedNew = speakerNewLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        VStack(alignment: .leading, spacing: Theme.s4) {
+            VStack(alignment: .leading, spacing: Theme.s1) {
+                Text("Rename speaker")
+                    .font(.hkTitle2)
+                Text("Replace every matching leading speaker label across this transcript.")
+                    .font(.hkCallout)
+                    .foregroundStyle(Theme.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if !detected.isEmpty {
+                VStack(alignment: .leading, spacing: Theme.s1) {
+                    Text("Detected labels")
+                        .font(.hkCaption)
+                        .foregroundStyle(Theme.ink3)
+                    ScrollView(.horizontal) {
+                        HStack(spacing: Theme.s1) {
+                            ForEach(detected, id: \.self) { label in
+                                Button(label) { speakerOldLabel = label }
+                                    .buttonStyle(SecondaryButtonStyle())
+                            }
+                        }
+                    }
+                    .scrollIndicators(.never)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: Theme.s2) {
+                Text("Current label")
+                    .font(.hkCaption)
+                    .foregroundStyle(Theme.ink2)
+                TextField("e.g. Speaker 1", text: $speakerOldLabel)
+                    .textFieldStyle(.roundedBorder)
+
+                Text("New name")
+                    .font(.hkCaption)
+                    .foregroundStyle(Theme.ink2)
+                TextField("e.g. Sarah", text: $speakerNewLabel)
+                    .textFieldStyle(.roundedBorder)
+            }
+
+            HStack {
+                Spacer()
+                Button("Cancel") { speakerRenameNoteID = nil }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .keyboardShortcut(.cancelAction)
+                Button("Rename") { applySpeakerRename() }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(trimmedOld.isEmpty || trimmedNew.isEmpty || trimmedOld == trimmedNew)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(Theme.cardPaddingL)
+        .frame(width: 400)
     }
 
     private func binding<Value>(for note: MeetingNote, keyPath: WritableKeyPath<MeetingNote, Value>) -> Binding<Value> {

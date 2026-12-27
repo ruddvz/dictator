@@ -181,6 +181,7 @@ struct ShortcutRecorder: View {
         }
         problem = nil
         isRecording = true
+        AccessibilityNotification.Announcement("Recording shortcut. Press keys or Escape to cancel.").post()
         // Begin first: it ends any other recorder, which turns shortcuts back on as it goes.
         ShortcutRecorderSession.shared.begin { outcome in
             isRecording = false

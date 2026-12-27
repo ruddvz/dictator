@@ -18,9 +18,19 @@ final class SilentCaptureHUDController {
     /// Height above the bottom of the screen, clear of the dictation pill.
     static let bottomOffset: CGFloat = 56
 
+    @MainActor private var activeObserver: NSObjectProtocol?
+
     func attach(to model: AppModel) {
         guard self.model == nil else { return }
         self.model = model
+        activeObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, let model = self.model else { return }
+                self.update(model)
+            }
+        }
         observe()
     }
 
@@ -107,6 +117,7 @@ final class SilentCaptureHUDController {
 }
 
 struct SilentCaptureHUDView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     enum State: Equatable {
         case capturing(String)
         case headMoving
@@ -119,7 +130,7 @@ struct SilentCaptureHUDView: View {
         HStack(spacing: Theme.s2) {
             SymbolGlyph(symbol, size: Theme.iconM)
                 .foregroundStyle(tint)
-                .symbolEffect(.pulse, isActive: isCapturing)
+                .symbolEffect(.pulse, isActive: isCapturing && !reduceMotion)
             Text(text)
                 .font(isTyped ? .hkControl.weight(.semibold) : .hkControl)
                 .foregroundStyle(isQuiet ? Theme.ink2 : Theme.ink)

@@ -24,6 +24,24 @@ final class ParakeetRecognizerTests: XCTestCase {
         XCTAssertEqual(try ParakeetRecognizer.samples(from: []), [])
     }
 
+    func testNormalizeQuietSpeechBoostsSoftVoiceOnly() {
+        let silence: [Float] = [0.002, -0.005, 0.004]
+        XCTAssertEqual(ParakeetRecognizer.normalizeQuietSpeech(silence), silence)
+
+        let loud: [Float] = [0.4, -0.6, 0.3]
+        XCTAssertEqual(ParakeetRecognizer.normalizeQuietSpeech(loud), loud)
+
+        let whisper: [Float] = [0.05, -0.10, 0.02]
+        let boosted = ParakeetRecognizer.normalizeQuietSpeech(whisper)
+        XCTAssertEqual(boosted[1], -0.50, accuracy: 0.001)
+    }
+
+    func testVocabularyThresholdsPreventFalsePositiveSubstitutions() {
+        // "change" vs "ChatGPT" (~0.57 similarity) and "open" vs "OpenAI" (~0.67) must stay rejected.
+        XCTAssertGreaterThanOrEqual(ParakeetRecognizer.minimumVocabularySimilarity, 0.68)
+        XCTAssertGreaterThanOrEqual(ParakeetRecognizer.minimumVocabularyCombinedConfidence, 0.65)
+    }
+
     func testModelFoldersMatchFluidAudioLayout() {
         let root = URL(fileURLWithPath: "/tmp/models")
         XCTAssertEqual(ParakeetModel.allCases, [.englishUnified])

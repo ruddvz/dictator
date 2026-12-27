@@ -24,8 +24,8 @@ extension AppModel {
             await meeting.start(
                 localeIdentifier: dictationLanguage,
                 contextualStrings: DictationContextHints.prioritized(
-                    customWords: DictationContextHints.builtInWords + DictationVocabulary.terms(from: dictationTerms),
-                    learnedWords: dataset.vocabulary),
+                    customWords: DictationVocabulary.terms(from: dictationTerms),
+                    learnedWords: dataset.vocabulary + DictationContextHints.builtInWords),
                 dictationIsBusy: busy)
         }
     }

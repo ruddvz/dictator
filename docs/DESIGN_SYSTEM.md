@@ -158,7 +158,7 @@ Each color has a light and dark value (`Theme.dynamic`). Light is the default; S
 | `signal` | #456F5C | #7FB39C | the one accent: primary buttons, live mic, progress |
 | `signalSoft` | #E3ECE7 | #22322B | tinted fills (active capture, selected cards) |
 | `stageHigh` / `stageMid` / `stageLow` | #2C4338 / #1B2722 / #121916 | same | a stage's light, from its brightest point outward |
-| `stageInk` / `stageInk2` / `stageAlert` | #F1F4F2 / #B9C7C0 / #F0B2AA | same | text on the stage, at least 4.5:1 on its brightest point |
+| `stageInk` / `stageInk2` / `stageAlert` | #F1F4F2 / #B9C7C0 / #F1B5AD | same | text on the stage, at least 4.5:1 on its brightest point |
 | `stageHover` / `stageGhost` / `stageCursor` | `stageInk` at 7 / 10 % / #E9F6EF | same | a sidebar row under the pointer / the second button and fields on the stage / the lit cursor |
 | `creamHigh` / `creamLow` / `creamInk` / `creamEdge` | #FBFDFB / #E1EAE5 / #1B2722 / #8FAA9C | same | the button and the raised keys on a stage |
 | `pillFill` / `pillEdge` | `stageMid` → `stageLow` / `stageInk` 24 % → 9 % | same | the pill's hints and cards: a piece of the stage over other apps |

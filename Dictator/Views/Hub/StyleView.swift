@@ -76,6 +76,11 @@ struct StyleView: View {
                 tones.reveal(2)
             }
         }
+        .onChange(of: DictationSmartCleanup.isAvailable) { _, available in
+            if !available && model.polishesWithAppleIntelligence {
+                model.polishesWithAppleIntelligence = false
+            }
+        }
     }
 
     // MARK: Cleanup
@@ -85,7 +90,8 @@ struct StyleView: View {
             let layout = isNarrow ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.s6))
                 : AnyLayout(HStackLayout(alignment: .top, spacing: Theme.splitGap))
             layout {
-                CleanupProof(level: currentCleanupLevel, hasAI: DictationSmartCleanup.isAvailable)
+                CleanupProof(level: currentCleanupLevel,
+                             hasAI: currentCleanupLevel == .polished || DictationSmartCleanup.isAvailable)
                 CleanupTrack(level: currentCleanupLevel, isPolishAvailable: DictationSmartCleanup.isAvailable,
                              choose: setCleanupLevel)
                     .frame(width: isNarrow ? nil : Theme.railWidth + Theme.s6)
@@ -103,7 +109,14 @@ struct StyleView: View {
     /// Every kind of app and its tone, all on the page at once.
     private var tones: some View {
         VStack(alignment: .leading, spacing: Theme.s2) {
-            SectionTitle("Tone, app by app")
+            HStack(spacing: Theme.s2) {
+                SectionTitle("Tone, app by app")
+                Spacer(minLength: Theme.s2)
+                Button("App profiles →") { model.openSettings(.cleanup) }
+                    .buttonStyle(.plain)
+                    .font(.hkCallout.weight(.medium))
+                    .foregroundStyle(Theme.signal)
+            }
             VStack(spacing: 0) {
                 ForEach(DictationContext.allCases) { context in
                     if context != DictationContext.allCases.first { RowDivider() }

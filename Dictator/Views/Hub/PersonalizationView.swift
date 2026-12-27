@@ -413,7 +413,7 @@ struct PersonalizationView: View {
                   : "\(validation.validCount) ready. Check line\(validation.invalidLines.count == 1 ? "" : "s") \(validation.invalidLines.map(String.init).joined(separator: ", ")).",
                   icon: validation.invalidLines.isEmpty ? .checkCircle : .warning)
                 .font(.hkCaption)
-                .foregroundStyle(validation.invalidLines.isEmpty ? Theme.ink2 : Theme.finishing)
+                .foregroundStyle(validation.invalidLines.isEmpty ? Theme.ink2 : Theme.danger)
         }
         .font(.hkCallout)
         .tint(Theme.ink2)
@@ -586,7 +586,7 @@ private struct PersonalizationEntryEditor: View {
                            hint: "Used as an on-device recognition hint.", autofocus: true)
             } else {
                 SheetField(label: section == .corrections ? "Recognized phrase" : "Spoken cue",
-                           prompt: section == .corrections ? "For example: whisper flow" : "For example: my email",
+                           prompt: section == .corrections ? "For example: dictate her" : "For example: my email",
                            text: $cue,
                            hint: section == .corrections
                                ? "Replaces whole-word matches in the transcript."

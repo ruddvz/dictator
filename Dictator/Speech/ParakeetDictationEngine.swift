@@ -9,6 +9,8 @@ enum DictationEngine: String, CaseIterable, Identifiable {
     case appleSpeech
     /// NVIDIA Parakeet TDT 0.6B on the Neural Engine. One-time model download; runs when fn is released.
     case parakeet
+    /// OpenAI WhisperKit model on this Mac. Strongest on accents and technical terms; runs when fn is released.
+    case whisperKit
 
     static let storageKey = "dictationEngine"
     var id: String { rawValue }
@@ -17,6 +19,7 @@ enum DictationEngine: String, CaseIterable, Identifiable {
         switch self {
         case .appleSpeech: "Apple Speech"
         case .parakeet: "Parakeet"
+        case .whisperKit: "WhisperKit"
         }
     }
 }
@@ -74,12 +77,14 @@ final class ParakeetDictationEngine {
     static let modelKey = "parakeetModel"
     nonisolated static var defaultModelRoot: URL { AppDataDirectory.url.appending(path: "ParakeetModels", directoryHint: .isDirectory) }
     private let defaults: UserDefaults
-    private var boostingTask: Task<Void, Never>?
+    @ObservationIgnored private var boostingTask: Task<Void, Never>?
+    @ObservationIgnored private var idleUnloadTask: Task<Void, Never>?
+    private static let idleUnloadInterval: Duration = .seconds(600)
     /// True once the word-spotting model is loaded, so the user's vocabulary steers recognition.
     private(set) var isVocabularyBoostingReady = false
     private static let removedByUserKey = "parakeetModelRemovedByUser"
 
-    private static let legacyModelFolders = [
+    nonisolated private static let legacyModelFolders = [
         "parakeet-tdt-0.6b-v2", "parakeet-tdt-0.6b-v3", "parakeet-ultra",
     ]
 
@@ -236,7 +241,10 @@ final class ParakeetDictationEngine {
         loadedModel = loaded ? model : nil
         guard model == self.model else { return refresh() }
         phase = failure.map(Phase.failed) ?? .ready
-        if loaded { prepareVocabularyBoosting() }
+        if loaded {
+            prepareVocabularyBoosting()
+            scheduleIdleUnload()
+        }
     }
 
     /// Loads the small CTC model that spots the user's words, fetching it the first time. Dictation
@@ -268,8 +276,12 @@ final class ParakeetDictationEngine {
 
     /// Recognizes audio that is already 16 kHz mono (for example a decoded file).
     func transcribe(samples: [Float], vocabulary: [String] = []) async throws -> ParakeetTranscript {
+        idleUnloadTask?.cancel()
         activeTranscriptions += 1
-        defer { activeTranscriptions -= 1 }
+        defer {
+            activeTranscriptions -= 1
+            if !isBusy, loadedModel != nil { scheduleIdleUnload() }
+        }
         guard await warmUp().value else { throw ParakeetRecognizerError.notLoaded }
         let transcript = try await recognizer.transcribe(samples, vocabulary: vocabulary)
         lastRun = (transcript.audioSeconds, transcript.processingSeconds)
@@ -291,14 +303,29 @@ final class ParakeetDictationEngine {
 
     func removeModel() {
         guard !isBusy else { return }
+        idleUnloadTask?.cancel()
+        idleUnloadTask = nil
         defaults.set(true, forKey: Self.removedByUserKey)
         let directory = model.directory(in: modelRoot)
         loadedModel = nil
+        isVocabularyBoostingReady = false
         Task { [weak self, recognizer] in
             await recognizer.unload()
             try? FileManager.default.removeItem(at: directory)
             self?.lastRun = nil
             self?.refresh()
+        }
+    }
+
+    private func scheduleIdleUnload() {
+        idleUnloadTask?.cancel()
+        idleUnloadTask = Task { [weak self, recognizer] in
+            try? await Task.sleep(for: Self.idleUnloadInterval)
+            guard let self, !Task.isCancelled, !self.isBusy, self.loadedModel != nil else { return }
+            self.loadedModel = nil
+            self.isVocabularyBoostingReady = false
+            await recognizer.unload()
+            self.refresh()
         }
     }
 

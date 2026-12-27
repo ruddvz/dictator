@@ -3,6 +3,7 @@ import SwiftUI
 /// Shows the current language and opens the grid to change it.
 struct LanguageButton: View {
     @Binding var selection: String
+    var includesAutoDetect = false
     @State private var choosing = false
     @State private var hovering = false
 
@@ -17,15 +18,15 @@ struct LanguageButton: View {
         .onHover { hovering = $0 }
         .accessibilityHint("Opens the language list")
         .sheet(isPresented: $choosing) {
-            LanguagePickerSheet(selection: $selection)
+            LanguagePickerSheet(selection: $selection, includesAutoDetect: includesAutoDetect)
         }
     }
 }
 
 /// The dictation language as a searchable grid, each language shown in your language and its own.
-/// One language at a time: on-device recognition has no auto-detect.
 struct LanguagePickerSheet: View {
     @Binding var selection: String
+    var includesAutoDetect: Bool
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var choice: String
@@ -33,13 +34,18 @@ struct LanguagePickerSheet: View {
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: Theme.s2), count: 3)
 
-    init(selection: Binding<String>) {
+    init(selection: Binding<String>, includesAutoDetect: Bool = false) {
         _selection = selection
+        self.includesAutoDetect = includesAutoDetect
         _choice = State(initialValue: selection.wrappedValue)
     }
 
+    private var availableLanguages: [DictationLanguage] {
+        includesAutoDetect ? [DictationLanguage.autoDetect] + DictationLanguage.onDevice : DictationLanguage.onDevice
+    }
+
     private var results: [DictationLanguage] {
-        DictationLanguage.onDevice.filter { $0.matches(query) }
+        availableLanguages.filter { $0.matches(query) }
     }
 
     var body: some View {
@@ -47,7 +53,9 @@ struct LanguagePickerSheet: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: Theme.s1) {
                     Text("Language").font(.hkSheetTitle)
-                    Text("Recognized on this Mac. One language at a time.")
+                    Text(includesAutoDetect
+                         ? "Recognized on this Mac. Auto-detect works with WhisperKit."
+                         : "Recognized on this Mac. One language at a time.")
                         .font(.hkCaption).foregroundStyle(Theme.ink2)
                 }
                 Spacer()
@@ -89,6 +97,11 @@ struct LanguagePickerSheet: View {
                     LanguageTile(language: language, isSelected: language.identifier == choice) {
                         choice = language.identifier
                     }
+                    .simultaneousGesture(TapGesture(count: 2).onEnded {
+                        choice = language.identifier
+                        selection = language.identifier
+                        dismiss()
+                    })
                 }
             }
             .padding(Theme.hairlineWidth)

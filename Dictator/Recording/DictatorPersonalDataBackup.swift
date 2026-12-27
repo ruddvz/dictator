@@ -158,7 +158,7 @@ struct DictatorPersonalDataBackup: Codable, Equatable {
             snippets: Self.mergingDefinitions(current.snippets, with: snippets),
             correctionRules: Self.mergingDefinitions(current.correctionRules, with: correctionRules),
             writingStyles: mergedStyles,
-            appProfiles: Self.clearingMissingStyleReferences(in: mergedProfiles, validStyleIDs: Set(mergedStyles.map(\.id))))
+            appProfiles: Self.clearingMissingStyleReferences(in: mergedProfiles, validStyleIDs: Set(mergedStyles.map(\WritingStylePreset.id))))
     }
 
     var summary: String {

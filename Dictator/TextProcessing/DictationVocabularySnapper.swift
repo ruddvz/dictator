@@ -8,7 +8,7 @@ import Foundation
 /// the term has capitals ("github" → "GitHub"), or a capitalized name one letter away
 /// ("Pria" → "Priya", for names of five letters or more).
 enum DictationVocabularySnapper {
-    static let maximumWindow = 3
+    static let maximumWindow = 4
     static func apply(_ text: String, terms: [String]) -> String {
         let candidates = terms
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -16,7 +16,14 @@ enum DictationVocabularySnapper {
             .sorted { key(for: $0).count > key(for: $1).count }
         guard !candidates.isEmpty, !text.isEmpty else { return text }
 
-        var tokens = text.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
+        return text.split(separator: "\n", omittingEmptySubsequences: false)
+            .map { applyToLine(String($0), candidates: candidates) }
+            .joined(separator: "\n")
+    }
+
+    private static func applyToLine(_ line: String, candidates: [String]) -> String {
+        guard !line.isEmpty else { return line }
+        var tokens = line.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
         var index = 0
         while index < tokens.count {
             var replaced = false
@@ -24,8 +31,7 @@ enum DictationVocabularySnapper {
                 let termKey = key(for: term)
                 for width in stride(from: min(maximumWindow, tokens.count - index), through: 1, by: -1) {
                     let window = Array(tokens[index..<(index + width)])
-                    // Line breaks inside a window would be lost by the join.
-                    guard !window.contains(where: { $0.contains("\n") || $0.isEmpty }) else { continue }
+                    guard !window.contains(where: \.isEmpty) else { continue }
                     let core = window.map(strippedCore).joined(separator: " ")
                     guard matches(term: term, termKey: termKey, core: core, width: width) else { continue }
                     let leading = window.first.map(leadingPunctuation) ?? ""
@@ -56,9 +62,66 @@ enum DictationVocabularySnapper {
             return true
         }
         // A capitalized name with one letter wrong.
-        guard width == 1, termKey.count >= 5, term.first?.isUppercase == true,
-              core.first?.isUppercase == true, !term.contains(" ") else { return false }
-        return editDistance(coreKey, termKey, limit: 1) <= 1
+        if width == 1, termKey.count >= 5, term.first?.isUppercase == true,
+           core.first?.isUppercase == true, !term.contains(" "),
+           editDistance(coreKey, termKey, limit: 1) <= 1 {
+            return true
+        }
+        // Phonetic match for vocabulary terms with intentional casing/branding (e.g. "curve" -> "Curvv",
+        // "Open Clod" -> "Open Claude", "cooper netties" -> "Kubernetes").
+        let isUpperOrMultiWord = width > 1 || core.first?.isUppercase == true
+        let minimumCoreLength = isUpperOrMultiWord ? 4 : 5
+        guard termKey.count >= 5, coreKey.count >= minimumCoreLength, term != term.lowercased() else { return false }
+        let termPhonetic = phoneticKey(for: termKey)
+        let corePhonetic = phoneticKey(for: coreKey)
+        guard !termPhonetic.isEmpty, termPhonetic == corePhonetic else { return false }
+        let maxEdits = isUpperOrMultiWord ? min(3, max(2, termKey.count / 2)) : 1
+        return editDistance(coreKey, termKey, limit: maxEdits) <= maxEdits
+    }
+
+    /// Phonetic skeleton for English/brand vocabulary matching (`ph->f`, `ck->k`, `c->s/k`, `wh->w`,
+    /// silent trailing `e`, collapsed doubles, and dropped interior vowels).
+    static func phoneticKey(for key: String) -> String {
+        guard !key.isEmpty else { return "" }
+        var s = key
+        if s.hasPrefix("kn") { s = "n" + s.dropFirst(2) }
+        else if s.hasPrefix("wr") { s = "r" + s.dropFirst(2) }
+        else if s.hasPrefix("wh") { s = "w" + s.dropFirst(2) }
+        s = s.replacingOccurrences(of: "ph", with: "f")
+            .replacingOccurrences(of: "ck", with: "k")
+            .replacingOccurrences(of: "qu", with: "kw")
+            .replacingOccurrences(of: "gh", with: "")
+            .replacingOccurrences(of: "x", with: "ks")
+            .replacingOccurrences(of: "wh", with: "w")
+        let chars = Array(s)
+        var mapped: [Character] = []
+        mapped.reserveCapacity(chars.count)
+        for (index, ch) in chars.enumerated() {
+            let next: Character? = index + 1 < chars.count ? chars[index + 1] : nil
+            let converted: Character
+            switch ch {
+            case "c":
+                converted = (next == "e" || next == "i" || next == "y") ? "s" : "k"
+            case "q":
+                converted = "k"
+            case "z":
+                converted = "s"
+            default:
+                converted = ch
+            }
+            if mapped.last != converted {
+                mapped.append(converted)
+            }
+        }
+        if mapped.count >= 4, mapped.last == "e" {
+            mapped.removeLast()
+        }
+        let vowels: Set<Character> = ["a", "e", "i", "o", "u", "y"]
+        var skeleton = ""
+        for (index, ch) in mapped.enumerated() where index == 0 || !vowels.contains(ch) {
+            skeleton.append(ch)
+        }
+        return skeleton
     }
 
     /// Letters and digits only, case- and accent-folded: "Type-Script" and "Type Script" share "typescript".

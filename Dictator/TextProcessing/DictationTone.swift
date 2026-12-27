@@ -123,7 +123,7 @@ enum DictationContext: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    static func context(for bundleIdentifier: String?) -> DictationContext {
+    static func context(for bundleIdentifier: String?, windowTitle: String? = nil) -> DictationContext {
         let bundle = (bundleIdentifier ?? "").lowercased()
         guard !bundle.isEmpty else { return .other }
         let personal = ["com.apple.mobilesms", "whatsapp", "telegram", "signal", "discord", "messenger"]
@@ -132,6 +132,13 @@ enum DictationContext: String, CaseIterable, Identifiable, Codable {
         if email.contains(where: bundle.contains) { return .email }
         if work.contains(where: bundle.contains) { return .work }
         if personal.contains(where: bundle.contains) { return .personal }
+        if let title = windowTitle?.lowercased(), !title.isEmpty, DictationMode.isBrowserBundle(bundle) {
+            if title.contains("gmail") || title.contains("outlook") || title.contains("superhuman") ||
+                title.contains("fastmail") || title.contains("proton mail") { return .email }
+            if title.contains("slack") || title.contains("microsoft teams") { return .work }
+            if title.contains("discord") || title.contains("whatsapp") || title.contains("telegram") ||
+                title.contains("messages") { return .personal }
+        }
         return .other
     }
 }
@@ -144,7 +151,7 @@ struct DictationToneSettings: Codable, Equatable {
     func tone(for context: DictationContext) -> DictationTone { tones[context] ?? .formal }
 
     /// The tone for a dictation into `bundleIdentifier`; Code mode always keeps its text as is.
-    func tone(forBundle bundleIdentifier: String?, mode: DictationMode) -> DictationTone {
-        mode == .code ? .formal : tone(for: DictationContext.context(for: bundleIdentifier))
+    func tone(forBundle bundleIdentifier: String?, windowTitle: String? = nil, mode: DictationMode) -> DictationTone {
+        mode == .code ? .formal : tone(for: DictationContext.context(for: bundleIdentifier, windowTitle: windowTitle))
     }
 }

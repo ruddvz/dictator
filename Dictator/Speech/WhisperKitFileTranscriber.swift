@@ -27,18 +27,22 @@ struct WhisperKitLanguage: Identifiable, Hashable {
 }
 
 enum WhisperModelVariant: String, CaseIterable, Identifiable {
-    case tiny
-    case base
-    case small
     case largeTurbo = "large-v3-v20240930_626MB"
+    case distilLargeV3 = "distil-large-v3_594MB"
+    case largeV3 = "large-v3_947MB"
+    case small
+    case base
+    case tiny
 
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .largeTurbo: "Large v3 Turbo · best multilingual (~626 MB)"
+        case .distilLargeV3: "Distil Large v3 · fast English (~594 MB)"
+        case .largeV3: "Large v3 · maximum accuracy (~947 MB)"
+        case .small: "Small · balanced (~244 MB)"
+        case .base: "Base · lighter (~142 MB)"
         case .tiny: "Tiny · fastest, lower accuracy"
-        case .base: "Base · balanced"
-        case .small: "Small · larger, potentially more accurate"
-        case .largeTurbo: "Large Turbo · about 626 MB"
         }
     }
 }
@@ -57,6 +61,7 @@ final class WhisperKitFileTranscriber {
     @ObservationIgnored private var downloadTask: Task<Void, Never>?
     @ObservationIgnored private var transcriptionTask: Task<Void, Never>?
     @ObservationIgnored var onSessionUpdate: ((FileTranscriptionSession) -> Void)?
+    @ObservationIgnored var onModelDownloaded: ((WhisperModelVariant, String) -> Void)?
     @ObservationIgnored private(set) var activeSessionID = UUID()
     @ObservationIgnored private var activeSourceName: String?
     @ObservationIgnored private var activeLanguageIdentifier = ""
@@ -64,7 +69,9 @@ final class WhisperKitFileTranscriber {
     private(set) var downloadedModels: [String: String] = UserDefaults.standard.dictionary(forKey: "whisperKitModelPaths") as? [String: String] ?? [:] {
         didSet { UserDefaults.standard.set(downloadedModels, forKey: "whisperKitModelPaths") }
     }
-    var selectedVariant = WhisperModelVariant(rawValue: UserDefaults.standard.string(forKey: "whisperKitModel") ?? "tiny") ?? .tiny {
+    var selectedVariant = WhisperModelVariant(
+        rawValue: UserDefaults.standard.string(forKey: "whisperKitModel") ?? WhisperModelVariant.largeTurbo.rawValue
+    ) ?? .largeTurbo {
         didSet { UserDefaults.standard.set(selectedVariant.rawValue, forKey: "whisperKitModel") }
     }
     var selectedLanguage = UserDefaults.standard.string(forKey: "whisperKitLanguage") ?? "" {
@@ -80,9 +87,14 @@ final class WhisperKitFileTranscriber {
         return "\(completed) downloaded · \(Int(downloadProgress * 100))%"
     }
 
+    var selectedModelPath: String? {
+        guard let path = downloadedModels[selectedVariant.rawValue],
+              FileManager.default.fileExists(atPath: path) else { return nil }
+        return path
+    }
+
     var selectedModelIsDownloaded: Bool {
-        guard let path = downloadedModels[selectedVariant.rawValue] else { return false }
-        return FileManager.default.fileExists(atPath: path)
+        selectedModelPath != nil
     }
 
     private static var modelRoot: URL {
@@ -131,6 +143,7 @@ final class WhisperKitFileTranscriber {
             try Task.checkCancellation()
             downloadedModels[variant.rawValue] = folder.path
             status = "\(variant.rawValue) is downloaded and stored on this Mac."
+            onModelDownloaded?(variant, folder.path)
         } catch is CancellationError {
             try? FileManager.default.removeItem(at: Self.modelRoot(for: variant))
             status = "Model download cancelled."
@@ -190,7 +203,7 @@ final class WhisperKitFileTranscriber {
         error = nil
     }
 
-    func transcribe(file url: URL, languageIdentifier: String, sessionID: UUID = UUID()) {
+    func transcribe(file url: URL, languageIdentifier: String, vocabularyHints: [String] = [], sessionID: UUID = UUID()) {
         guard !isTranscribing, !isDownloading else { return }
         guard selectedModelIsDownloaded,
               let modelPath = downloadedModels[selectedVariant.rawValue] else {
@@ -209,7 +222,8 @@ final class WhisperKitFileTranscriber {
         let variant = selectedVariant
         transcriptionTask = Task { [weak self] in
             await self?.performTranscription(file: url, modelPath: modelPath,
-                                             variant: variant, languageIdentifier: languageIdentifier)
+                                             variant: variant, languageIdentifier: languageIdentifier,
+                                             vocabularyHints: vocabularyHints)
         }
     }
 
@@ -220,7 +234,8 @@ final class WhisperKitFileTranscriber {
     }
 
     private func performTranscription(file url: URL, modelPath: String,
-                                      variant: WhisperModelVariant, languageIdentifier: String) async {
+                                      variant: WhisperModelVariant, languageIdentifier: String,
+                                      vocabularyHints: [String]) async {
         var whisper: WhisperKit?
         do {
             try Task.checkCancellation()
@@ -231,19 +246,55 @@ final class WhisperKitFileTranscriber {
             whisper = try await WhisperKit(config)
             try Task.checkCancellation()
             status = "Transcribing locally…"
-            let options = languageIdentifier.isEmpty
-                ? DecodingOptions()
-                : DecodingOptions(language: languageIdentifier)
             guard let whisper else { throw CocoaError(.fileReadUnknown) }
+            let languageCode = WhisperKitDictationEngine.languageCode(for: languageIdentifier)
+            let promptTokens = whisper.tokenizer.flatMap { tokenizer in
+                WhisperKitDecodingSupport.conditioningPromptTokens(
+                    customAndContextHints: vocabularyHints,
+                    builtInHints: DictationContextHints.builtInWords,
+                    languageCode: languageCode,
+                    tokenizer: tokenizer
+                )
+            }
+            let estimatedSampleCount = Int((sourceDuration?.seconds ?? 60) * Double(WhisperKit.sampleRate))
+            let options = WhisperKitDecodingSupport.decodingOptions(
+                languageCode: languageCode,
+                sampleCount: estimatedSampleCount,
+                tokenizer: whisper.tokenizer,
+                promptTokens: promptTokens,
+                isFileTranscription: true
+            )
             let results = try await whisper.transcribe(
                 audioPath: url.path,
                 audioInputOptions: AudioInputOptions(audioLoadingMode: .incremental),
                 decodeOptions: options,
                 callback: { _ in !Task.isCancelled })
             try Task.checkCancellation()
-            text = results.map(\.text).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
-            let decodedCues = results.flatMap(\.segments).map {
-                SubtitleCue(start: TimeInterval($0.start), duration: TimeInterval(max(0, $0.end - $0.start)), text: $0.text)
+            let rawText = results.map(\.text).joined(separator: " ")
+            let cleanedText = WhisperKitDecodingSupport.sanitizeTranscript(
+                rawText,
+                speechActiveRatio: 1.0,
+                rms: 0.1,
+                audioSeconds: sourceDuration?.seconds ?? 60,
+                promptWords: vocabularyHints
+            )
+            let snapperTerms = vocabularyHints + DictationContextHints.builtInWords
+            text = DictationVocabularySnapper.apply(cleanedText, terms: snapperTerms)
+            let decodedCues: [SubtitleCue] = results.flatMap(\.segments).compactMap { segment in
+                let segmentText = WhisperKitDecodingSupport.sanitizeTranscript(
+                    segment.text,
+                    speechActiveRatio: 1.0,
+                    rms: 0.1,
+                    audioSeconds: TimeInterval(max(0, segment.end - segment.start)),
+                    promptWords: vocabularyHints
+                )
+                let snappedSegment = DictationVocabularySnapper.apply(segmentText, terms: snapperTerms)
+                guard !snappedSegment.isEmpty else { return nil }
+                return SubtitleCue(
+                    start: TimeInterval(segment.start),
+                    duration: TimeInterval(max(0, segment.end - segment.start)),
+                    text: snappedSegment
+                )
             }
             cues = SubtitleCueLimiter.clamp(decodedCues, to: sourceDuration?.seconds)
             status = text.isEmpty ? "No speech was detected in this file." : "Finished locally. The source audio was not changed."

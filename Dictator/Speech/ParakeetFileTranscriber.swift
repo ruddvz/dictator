@@ -49,7 +49,9 @@ final class ParakeetFileTranscriber {
                 self.status = "Transcribing with Parakeet on this Mac…"
                 let transcript = try await engine.transcribe(samples: samples, vocabulary: vocabulary)
                 guard currentGeneration == self.generation else { return }
-                self.finish(text: transcript.text, error: nil)
+                let snapped = DictationVocabularySnapper.apply(
+                    transcript.text, terms: DictationContextHints.builtInWords + vocabulary)
+                self.finish(text: snapped, error: nil)
             } catch is CancellationError {
                 return
             } catch {

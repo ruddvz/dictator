@@ -3,6 +3,9 @@ import Foundation
 import Speech
 
 struct DictationLanguage: Identifiable, Hashable {
+    static let autoIdentifier = "auto"
+    static let autoDetect = DictationLanguage(identifier: autoIdentifier, name: "Auto-detect")
+
     let identifier: String
     let name: String
     var id: String { identifier }
@@ -16,17 +19,20 @@ struct DictationLanguage: Identifiable, Hashable {
 
     /// The name in the language itself, for example "Deutsch (Deutschland)".
     var nativeName: String {
-        Locale(identifier: identifier).localizedString(forIdentifier: identifier) ?? name
+        if identifier == Self.autoIdentifier { return "Any language" }
+        return Locale(identifier: identifier).localizedString(forIdentifier: identifier) ?? name
     }
 
     /// The language alone, for example "German".
     var languageName: String {
+        if identifier == Self.autoIdentifier { return "Auto-detect" }
         let code = Locale(identifier: identifier).language.languageCode?.identifier ?? identifier
         return Locale.current.localizedString(forLanguageCode: code) ?? name
     }
 
     /// The region, with the language's own name when it differs, for example "Deutsch · Germany".
     var detail: String {
+        if identifier == Self.autoIdentifier { return "WhisperKit detects spoken language" }
         let locale = Locale(identifier: identifier)
         let code = locale.language.languageCode?.identifier ?? identifier
         let native = locale.localizedString(forLanguageCode: code)?.localizedCapitalized
@@ -44,9 +50,26 @@ struct DictationLanguage: Identifiable, Hashable {
     }
 
     static func named(_ identifier: String) -> DictationLanguage {
-        onDevice.first { $0.identifier == identifier }
+        if identifier.caseInsensitiveCompare(autoIdentifier) == .orderedSame { return autoDetect }
+        return onDevice.first { $0.identifier == identifier }
             ?? DictationLanguage(identifier: identifier,
                                  name: Locale.current.localizedString(forIdentifier: identifier) ?? identifier)
+    }
+
+    static func isSupported(_ identifier: String) -> Bool {
+        identifier.caseInsensitiveCompare(autoIdentifier) == .orderedSame
+            || onDevice.contains { $0.identifier == identifier }
+    }
+
+    static func resolvedAppleLocale(for identifier: String) -> String {
+        guard identifier.caseInsensitiveCompare(autoIdentifier) != .orderedSame else {
+            if let preferred = Locale.preferredLanguages.first,
+               onDevice.contains(where: { $0.identifier == preferred }) {
+                return preferred
+            }
+            return onDevice.contains(where: { $0.identifier == "en-US" }) ? "en-US" : (onDevice.first?.identifier ?? "en-US")
+        }
+        return identifier
     }
 }
 
@@ -69,7 +92,7 @@ enum DictationMode: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    static func resolved(_ requested: DictationMode, bundleIdentifier: String?) -> DictationMode {
+    static func resolved(_ requested: DictationMode, bundleIdentifier: String?, windowTitle: String? = nil) -> DictationMode {
         guard requested == .automatic else { return requested }
         let bundle = (bundleIdentifier ?? "").lowercased()
         if bundle == "com.apple.mail" || bundle.contains("outlook") ||
@@ -87,7 +110,20 @@ enum DictationMode: String, CaseIterable, Identifiable, Codable {
             bundle.contains("warp") || bundle.contains("alacritty") ||
             bundle.contains("kitty") || bundle.contains("wezterm") ||
             bundle.contains("sublime") || bundle.contains("zed") { return .code }
+        if let title = windowTitle?.lowercased(), !title.isEmpty, isBrowserBundle(bundle) {
+            if title.contains("gmail") || title.contains("outlook") || title.contains("superhuman") ||
+                title.contains("fastmail") || title.contains("proton mail") { return .email }
+            if title.contains("slack") || title.contains("discord") || title.contains("microsoft teams") ||
+                title.contains("whatsapp") || title.contains("telegram") || title.contains("messages") { return .message }
+        }
         return .natural
+    }
+
+    static func isBrowserBundle(_ bundleIdentifier: String) -> Bool {
+        let bundle = bundleIdentifier.lowercased()
+        return bundle == "com.apple.safari" || bundle.contains("chrome") ||
+            bundle.contains("thebrowser") || bundle.contains("firefox") ||
+            bundle.contains("brave") || bundle.contains("edgemac") || bundle.contains("opera")
     }
 }
 
@@ -168,6 +204,7 @@ struct DictationAppProfile: Codable, Identifiable, Equatable {
 
     static func resolve(requestedMode: DictationMode,
                         bundleIdentifier: String?,
+                        windowTitle: String? = nil,
                         profiles: [DictationAppProfile],
                         globalVocabulary: String,
                         globalLanguageIdentifier: String,
@@ -181,7 +218,7 @@ struct DictationAppProfile: Codable, Identifiable, Equatable {
         } else if let profile, profile.mode != .automatic {
             mode = profile.mode
         } else {
-            mode = DictationMode.resolved(.automatic, bundleIdentifier: bundleIdentifier)
+            mode = DictationMode.resolved(.automatic, bundleIdentifier: bundleIdentifier, windowTitle: windowTitle)
         }
         let vocabulary = DictationVocabulary.terms(
             from: (profile?.vocabulary ?? "") + "\n" + globalVocabulary)
@@ -243,7 +280,24 @@ enum DictationContextHintExtractor {
 }
 
 enum DictationCodeFormatter {
-    private static let replacements: [(String, String)] = [
+    private static let doubleQuotePairRegex = try! NSRegularExpression(
+        pattern: #"(?i)\bdouble\s+quote\s+(.+?)\s+double\s+quote\b"#)
+    private static let singleQuotePairRegex = try! NSRegularExpression(
+        pattern: #"(?i)\bsingle\s+quote\s+(.+?)\s+single\s+quote\b"#)
+    private static let callSpaceRegex = try! NSRegularExpression(
+        pattern: #"\b([A-Za-z_][A-Za-z0-9_]*)\s+([(\[])"#)
+    private static let bracketNumberRegex = try! NSRegularExpression(
+        pattern: #"(?i)\[\s*(zero|one|two|three|four|five|six|seven|eight|nine)\s*\]"#)
+    private static let callKeywords: Set<String> = [
+        "if", "else", "for", "while", "switch", "guard", "return", "catch", "case", "throw", "await", "try",
+        "in", "is", "as", "let", "var", "func", "import", "where"
+    ]
+    private static let spokenDigits: [String: String] = [
+        "zero": "0", "one": "1", "two": "2", "three": "3", "four": "4",
+        "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9"
+    ]
+
+    private static let compiledReplacements: [(NSRegularExpression, String)] = [
         (#"new\s+line"#, "\n"),
         (#"open\s+parenthesis"#, "("), (#"close\s+parenthesis"#, ")"),
         (#"open\s+bracket"#, "["), (#"close\s+bracket"#, "]"),
@@ -254,13 +308,17 @@ enum DictationCodeFormatter {
         (#"semicolon"#, ";"), (#"colon"#, ":"),
         (#"comma"#, ","), (#"dot"#, "."), (#"slash"#, "/"),
         (#"hyphen|dash"#, "-")
-    ]
+    ].compactMap { pattern, replacement in
+        (try? NSRegularExpression(pattern: #"\b(?:"# + pattern + #")\b"#, options: [.caseInsensitive])).map { ($0, replacement) }
+    }
 
     static func format(_ text: String) -> String {
         var result = text
-        for (pattern, replacement) in replacements {
-            guard let expression = try? NSRegularExpression(pattern: #"\b(?:"# + pattern + #")\b"#,
-                                                           options: [.caseInsensitive]) else { continue }
+        result = doubleQuotePairRegex.stringByReplacingMatches(
+            in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "\"$1\"")
+        result = singleQuotePairRegex.stringByReplacingMatches(
+            in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "'$1'")
+        for (expression, replacement) in compiledReplacements {
             let range = NSRange(result.startIndex..., in: result)
             result = expression.stringByReplacingMatches(in: result, range: range, withTemplate: replacement)
         }
@@ -268,27 +326,61 @@ enum DictationCodeFormatter {
         result = result.replacingOccurrences(of: #"([(\[{])\s+"#, with: "$1", options: .regularExpression)
         result = result.replacingOccurrences(of: #"\s+([)\]}])"#, with: "$1", options: .regularExpression)
         result = result.replacingOccurrences(of: #"\s*_\s*"#, with: "_", options: .regularExpression)
+        result = result.replacingOccurrences(of: #"(?<=[A-Za-z0-9_)\]])\s*\.\s*(?=[A-Za-z_])"#, with: ".", options: .regularExpression)
+        result = result.replacingOccurrences(of: #"=\s+="#, with: "==", options: .regularExpression)
+        result = result.replacingOccurrences(of: #"!\s+="#, with: "!=", options: .regularExpression)
+        result = result.replacingOccurrences(of: #"\+\s+="#, with: "+=", options: .regularExpression)
+        result = result.replacingOccurrences(of: #"-\s+="#, with: "-=", options: .regularExpression)
+        result = result.replacingOccurrences(of: #"(?<=\s|^)-\s+-\s*(?=[A-Za-z-])"#, with: "--", options: .regularExpression)
+        for match in bracketNumberRegex.matches(in: result, range: NSRange(result.startIndex..., in: result)).reversed() {
+            guard let whole = Range(match.range, in: result),
+                  let wordRange = Range(match.range(at: 1), in: result),
+                  let digit = spokenDigits[result[wordRange].lowercased()] else { continue }
+            result.replaceSubrange(whole, with: "[\(digit)]")
+        }
+        for match in callSpaceRegex.matches(in: result, range: NSRange(result.startIndex..., in: result)).reversed() {
+            guard let whole = Range(match.range, in: result),
+                  let idRange = Range(match.range(at: 1), in: result),
+                  let bracketRange = Range(match.range(at: 2), in: result) else { continue }
+            let identifier = String(result[idRange])
+            guard !callKeywords.contains(identifier.lowercased()) else { continue }
+            result.replaceSubrange(whole, with: identifier + String(result[bracketRange]))
+        }
         return result.replacingOccurrences(of: #"[ \t]+([,.;:])"#, with: "$1", options: .regularExpression)
     }
 }
 
 enum DictationModeFormatter {
+    private static let literalLinePhraseRegex = try! NSRegularExpression(
+        pattern: #"(?i)\b(?:a|the)\s+new\s+line\b|\bnew\s+line\s+(?:of|in|for|on|at|with|to|from)\b"#)
+    private static let paragraphCommandRegex = try! NSRegularExpression(
+        pattern: #"(?i)([.!?,;:])?[ \t]*\bnew\s+paragraph\b[ \t]*[.,;:]*[ \t]*"#)
+    private static let lineCommandRegex = try! NSRegularExpression(
+        pattern: #"(?i)([.!?,;:])?[ \t]*\b(?:new\s+line|press\s+enter|hit\s+enter)\b[ \t]*[.,;:]*[ \t]*"#)
+
     static func format(_ text: String, mode: DictationMode) -> String {
         guard mode == .message || mode == .email else { return text }
         var result = text
         let paragraphBreak = mode == .email ? "\n\n" : "\n"
-        let replacements = [
-            (#"new\s+paragraph"#, paragraphBreak),
-            (#"new\s+line|press\s+enter|hit\s+enter"#, "\n")
-        ]
-        for (pattern, replacement) in replacements {
-            guard let expression = try? NSRegularExpression(pattern: #"\b(?:"# + pattern + #")\b"#,
-                                                           options: [.caseInsensitive]) else { continue }
-            result = expression.stringByReplacingMatches(in: result,
-                                                         range: NSRange(result.startIndex..., in: result),
-                                                         withTemplate: NSRegularExpression.escapedTemplate(for: replacement))
-        }
+        result = replaceLineCommands(in: result, using: paragraphCommandRegex, breakString: paragraphBreak)
+        result = replaceLineCommands(in: result, using: lineCommandRegex, breakString: "\n")
         return result.replacingOccurrences(of: #"[ \t]*\n[ \t]*"#, with: "\n", options: .regularExpression)
+    }
+
+    private static func replaceLineCommands(in text: String, using regex: NSRegularExpression, breakString: String) -> String {
+        var result = text
+        let ns = result as NSString
+        let protected = literalLinePhraseRegex.matches(in: result, range: NSRange(location: 0, length: ns.length)).map(\.range)
+        let matches = regex.matches(in: result, range: NSRange(location: 0, length: ns.length))
+        for match in matches.reversed() {
+            if protected.contains(where: { NSIntersectionRange($0, match.range).length > 0 }) { continue }
+            guard let whole = Range(match.range, in: result) else { continue }
+            let sentenceEnd = match.range(at: 1).location != NSNotFound
+                ? (Range(match.range(at: 1), in: result).map { String(result[$0]) } ?? "")
+                : ""
+            result.replaceSubrange(whole, with: sentenceEnd + breakString)
+        }
+        return result
     }
 }
 
@@ -315,6 +407,7 @@ enum DictationTranscriptProcessor {
             } else {
                 text = DictationSmartFormatter.format(text)
                 text = DictationModeFormatter.format(text, mode: mode)
+                text = DictationStructureFormatter.format(text, mode: mode)
                 if isTerminal { text = DictationSmartFormatter.formatCodeAndTerminal(text, isTerminal: true) }
                 // Tone only drops the closing full stop at the very end of the dictation.
                 if tone == .casual { text = index == lastFreeSegment ? tone.apply(to: text) : text }
@@ -651,7 +744,8 @@ enum DictationContextHints {
     /// Real dictation history showed "Vercel" arriving as "Vercell"; a one-letter-off capitalized
     /// name is snapped back by `DictationVocabularySnapper`. Custom words rank ahead of these.
     static let builtInWords = [
-        "Dictator", "Vercel", "Cloudflare", "GitHub", "TypeScript", "JavaScript",
+        "Dictator", "Claude Code", "Codex", "Claude", "Cursor", "Gemini", "Antigravity",
+        "WhisperKit", "Vercel", "Cloudflare", "GitHub", "TypeScript", "JavaScript",
         "ChatGPT", "OpenAI", "Supabase", "Xcode", "macOS",
     ]
 

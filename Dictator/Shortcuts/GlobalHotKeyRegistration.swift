@@ -3,11 +3,16 @@ import Carbon.HIToolbox
 @MainActor
 final class GlobalHotKeyRegistration {
     private let identifier: UInt32
-    private var hotKey: EventHotKeyRef?
-    private var eventHandler: EventHandlerRef?
+    nonisolated(unsafe) private var hotKey: EventHotKeyRef?
+    nonisolated(unsafe) private var eventHandler: EventHandlerRef?
     private var action: ((Bool) -> Void)?
 
     init(id: UInt32 = 1) { identifier = id }
+
+    deinit {
+        if let hotKey { UnregisterEventHotKey(hotKey) }
+        if let eventHandler { RemoveEventHandler(eventHandler) }
+    }
 
     func register(keyCode: UInt32, modifiers: UInt32, action: @escaping () -> Void) -> OSStatus {
         register(keyCode: keyCode, modifiers: modifiers, includesRelease: false) { isPressed in

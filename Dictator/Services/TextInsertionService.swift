@@ -68,8 +68,17 @@ final class TextInsertionService {
     /// couldn't confirm, so the pill says "Pasted" rather than claiming "Typed".
     private(set) var lastDeliveryVerified = true
     @ObservationIgnored private var activationObserver: NSObjectProtocol?
+    @ObservationIgnored private var terminationObserver: NSObjectProtocol?
     @ObservationIgnored private var exposedProcesses: Set<pid_t> = []
     @ObservationIgnored private var descendantFocusWasRejected = false
+    @ObservationIgnored private var lastUnverifiedInsertion: UnverifiedInsertionRecord?
+
+    struct UnverifiedInsertionRecord: Equatable {
+        let processIdentifier: pid_t
+        let bundleIdentifier: String?
+        let trailingCharacter: Character
+        let insertedAt: Date
+    }
     /// Paste through the clipboard in apps that refuse direct typing; the clipboard is restored.
     var allowsPasteFallback = UserDefaults.standard.object(forKey: "allowsPasteFallback") as? Bool ?? true {
         didSet { UserDefaults.standard.set(allowsPasteFallback, forKey: "allowsPasteFallback") }
@@ -113,6 +122,18 @@ final class TextInsertionService {
             ? "Accessibility is available. Nearby terms are read only when the opt-in is on and a supported text field is focused."
             : "Allow Dictator in System Settings → Privacy & Security → Accessibility, then check access again."
         return isTrusted
+    }
+
+    /// Reads the focused window title of `processIdentifier` for browser/app context detection.
+    func focusedWindowTitle(for processIdentifier: pid_t) -> String? {
+        guard AXIsProcessTrusted() else { return nil }
+        let application = AXUIElementCreateApplication(processIdentifier)
+        var focusedWindow: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(application, kAXFocusedWindowAttribute as CFString, &focusedWindow) == .success,
+              let windowRef = focusedWindow,
+              CFGetTypeID(windowRef) == AXUIElementGetTypeID() else { return nil }
+        let windowElement = unsafeDowncast(windowRef, to: AXUIElement.self)
+        return stringAttribute(kAXTitleAttribute, of: windowElement)
     }
 
     /// Reads a small, transient slice around the cursor only when the user has opted in.
@@ -263,15 +284,34 @@ final class TextInsertionService {
 
     @discardableResult
     func insert(_ text: String) -> Bool {
+        guard let app = prepareDirectOrFrontmostInsert(text) else {
+            return lastDirectInsertSucceeded
+        }
+        Task { await pasteDirectly(text, into: app) }
+        return true
+    }
+
+    @discardableResult
+    func insertAsync(_ text: String) async -> Bool {
+        guard let app = prepareDirectOrFrontmostInsert(text) else {
+            return lastDirectInsertSucceeded
+        }
+        return await pasteDirectly(text, into: app)
+    }
+
+    private var lastDirectInsertSucceeded = false
+
+    private func prepareDirectOrFrontmostInsert(_ text: String) -> NSRunningApplication? {
+        lastDirectInsertSucceeded = false
         requiresReviewAfterInsertion = false
         lastDeliveryVerified = true
-        guard isEnabled else { status = "Turn on typing first."; return false }
+        guard isEnabled else { status = "Turn on typing first."; return nil }
         guard !text.isEmpty,
               let app = NSWorkspace.shared.frontmostApplication,
               app.processIdentifier != NSRunningApplication.current.processIdentifier,
               app.bundleIdentifier != "com.ruddvz.dictator" else {
             status = "Focus a text field in another app first."
-            return false
+            return nil
         }
 
         if AXIsProcessTrusted(),
@@ -295,7 +335,8 @@ final class TextInsertionService {
                                                      fieldValue: stringAttribute(kAXValueAttribute, of: focused) ?? "",
                                                      selectedRange: selectedRange)
                         if insert(text, ifStillFocused: target) {
-                            return true
+                            lastDirectInsertSucceeded = true
+                            return nil
                         }
                     }
                 }
@@ -304,9 +345,8 @@ final class TextInsertionService {
 
         // Direct AX typing was not possible or AX is untrusted: paste directly into the front app
         // only if an AX mutation wasn't already accepted.
-        guard !requiresReviewAfterInsertion else { return false }
-        Task { await pasteDirectly(text, into: app) }
-        return true
+        guard !requiresReviewAfterInsertion else { return nil }
+        return app
     }
 
     /// Returns to the captured app only after an explicit user action, then verifies the
@@ -478,11 +518,12 @@ final class TextInsertionService {
             return false
         }
 
+        let textToPaste = spacedForUnverifiedPaste(text, focused: focused, app: app)
         let pasteboard = NSPasteboard.general
         await finishPendingClipboardRestore()
         let saved = ClipboardSnapshot(pasteboard)
-        let ours = ClipboardSnapshot.placeTransient(text, on: pasteboard)
-        guard Self.postCommandV(to: app.processIdentifier) else {
+        let ours = ClipboardSnapshot.placeTransient(textToPaste, on: pasteboard)
+        guard await Self.postCommandV(to: app.processIdentifier) else {
             _ = saved.restore(to: pasteboard, ifChangeCountIs: ours)
             status = "The paste shortcut could not be sent to \(name). Nothing was inserted."
             return false
@@ -490,6 +531,7 @@ final class TextInsertionService {
         // Electron and web editors read the pasteboard asynchronously; putting the old clipboard
         // back too soon pastes that instead of the dictation.
         scheduleClipboardRestore(saved, ours: ours, on: pasteboard)
+        recordUnverifiedInsertion(textToPaste, app: app)
         status = "Pasted into \(name). Your clipboard is put back in a moment."
         lastDeliveryVerified = false
         return true
@@ -505,21 +547,63 @@ final class TextInsertionService {
             status = "\(app.localizedName ?? "The target app") is no longer frontmost. Nothing was pasted."
             return false
         }
+        let textToPaste = spacedForUnverifiedPaste(text, focused: nil, app: app)
         let pasteboard = NSPasteboard.general
         await finishPendingClipboardRestore()
         let saved = ClipboardSnapshot(pasteboard)
-        let ours = ClipboardSnapshot.placeTransient(text, on: pasteboard)
+        let ours = ClipboardSnapshot.placeTransient(textToPaste, on: pasteboard)
         let name = app.localizedName ?? "the app"
-        guard Self.postCommandV(to: app.processIdentifier) else {
+        guard await Self.postCommandV(to: app.processIdentifier) else {
             _ = saved.restore(to: pasteboard, ifChangeCountIs: ours)
             status = "The paste shortcut could not be sent to \(name). Nothing was inserted."
             return false
         }
         scheduleClipboardRestore(saved, ours: ours, on: pasteboard)
+        recordUnverifiedInsertion(textToPaste, app: app)
         status = "Pasted into \(name). Your clipboard is put back in a moment."
         lastDeliveryVerified = false
         log.notice("sent unverified paste to frontmost app (\(app.bundleIdentifier ?? "unknown", privacy: .public)); Accessibility focus was unexposed")
         return true
+    }
+
+    private func spacedForUnverifiedPaste(_ text: String, focused: AXUIElement?, app: NSRunningApplication) -> String {
+        if let focused,
+           let fieldValue = stringAttribute(kAXValueAttribute, of: focused),
+           let selectedRange = selectedTextRange(of: focused),
+           selectedRange.location <= fieldValue.utf16.count {
+            return Self.spacedInsertion(text, fieldValue: fieldValue, selectedRange: selectedRange)
+        }
+        return Self.spacedAfterUnverifiedHistory(
+            text,
+            previous: lastUnverifiedInsertion,
+            processIdentifier: app.processIdentifier,
+            bundleIdentifier: app.bundleIdentifier
+        )
+    }
+
+    private func recordUnverifiedInsertion(_ text: String, app: NSRunningApplication, now: Date = Date()) {
+        guard let last = text.last else { return }
+        lastUnverifiedInsertion = UnverifiedInsertionRecord(
+            processIdentifier: app.processIdentifier,
+            bundleIdentifier: app.bundleIdentifier,
+            trailingCharacter: last,
+            insertedAt: now
+        )
+    }
+
+    nonisolated static func spacedAfterUnverifiedHistory(
+        _ text: String,
+        previous: UnverifiedInsertionRecord?,
+        processIdentifier: pid_t,
+        bundleIdentifier: String?,
+        now: Date = Date(),
+        maxInterval: TimeInterval = 20
+    ) -> String {
+        guard let previous,
+              previous.processIdentifier == processIdentifier,
+              previous.bundleIdentifier == bundleIdentifier,
+              now.timeIntervalSince(previous.insertedAt) <= maxInterval else { return text }
+        return spaced(text, after: previous.trailingCharacter)
     }
 
     private func pasteToUnexposedCodexField(_ text: String, app: NSRunningApplication) async -> Bool {
@@ -619,7 +703,7 @@ final class TextInsertionService {
         await finishPendingClipboardRestore()
         let saved = ClipboardSnapshot(pasteboard)
         let ours = ClipboardSnapshot.placeTransient(text, on: pasteboard)
-        guard Self.postCommandV() else {
+        guard await Self.postCommandV() else {
             _ = saved.restore(to: pasteboard, ifChangeCountIs: ours)
             status = "The paste shortcut could not be sent to \(name). Nothing was inserted."
             return .unavailable
@@ -658,7 +742,7 @@ final class TextInsertionService {
         return .inserted
     }
 
-    private static func postCommandV(to pid: pid_t? = nil) -> Bool {
+    private static func postCommandV(to pid: pid_t? = nil) async -> Bool {
         guard AXIsProcessTrusted() else { return false }
         let source = CGEventSource(stateID: .combinedSessionState)
         guard let vDown = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: true),
@@ -670,7 +754,7 @@ final class TextInsertionService {
 
         // Universal HID posting: routes via WindowServer directly to the active focused window & helper/renderer process
         vDown.post(tap: .cghidEventTap)
-        usleep(35_000)
+        try? await Task.sleep(for: .milliseconds(35))
         vUp.post(tap: .cghidEventTap)
         return true
     }
@@ -857,10 +941,28 @@ final class TextInsertionService {
     private func watchActivations() {
         guard activationObserver == nil else { return }
         if let app = NSWorkspace.shared.frontmostApplication { exposeWebContent(of: app) }
-        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+        let center = NSWorkspace.shared.notificationCenter
+        activationObserver = center.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
             guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
-            MainActor.assumeIsolated { self?.exposeWebContent(of: app) }
+            MainActor.assumeIsolated {
+                if let self, app.processIdentifier != NSRunningApplication.current.processIdentifier,
+                   self.lastUnverifiedInsertion?.processIdentifier != app.processIdentifier {
+                    self.lastUnverifiedInsertion = nil
+                }
+                self?.exposeWebContent(of: app)
+            }
+        }
+        terminationObserver = center.addObserver(
+            forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+            let pid = app.processIdentifier
+            MainActor.assumeIsolated {
+                _ = self?.exposedProcesses.remove(pid)
+                if self?.lastUnverifiedInsertion?.processIdentifier == pid {
+                    self?.lastUnverifiedInsertion = nil
+                }
+            }
         }
     }
 

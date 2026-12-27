@@ -53,6 +53,86 @@
 - Checks: type checked on Linux against stand-in frameworks only. NOT done: an Xcode build, the unit tests (new: `ThemeContrastTests`, `HubPresentationTests`), and any look at the running app.
 - Next: run `./Scripts/test.sh`, package with `./Scripts/package-app.sh`, then go through "To check on a Mac" in the review. After that, live exact-once insertion is still the most important open item.
 
+
+## Completed — OpenAI Whisper parity & word-accuracy upgrade (2026-12-06)
+
+- **Shared WhisperKit decoding, VAD & hallucination guard (`WhisperKitDecodingSupport`, `WhisperKitDictationEngine`, `WhisperKitFileTranscriber`):**
+  - Ported `openai/whisper`'s `non_speech_tokens` symbol suppression (`[MUSIC]`, `(applause)`, `♪♪`, brackets) while keeping normal punctuation intact.
+  - Added pre-decoding frame-RMS voice-activity silence trimming + quiet-speech normalization (`prepareAudio`) and post-decoding artifact/low-energy hallucination filtering (`sanitizeTranscript`) to compensate for WhisperKit's `noSpeechProb = 0` stub.
+  - Fixed `<1.0s` short-command dropping by setting `windowClipTime = 0` for single-window dictations, enabled `withoutTimestamps = false`, `suppressBlank = true`, temperature fallback (`0.0` + `0.2 × 5`), `compressionRatioThreshold = 2.4`, `logProbThreshold = -1.0`, `noSpeechThreshold = 0.6`, and `chunkingStrategy = .vad` for >30s recordings and files.
+  - Applied conditioning `promptTokens`, `non_speech_tokens`, VAD chunking, and `DictationVocabularySnapper` consistently to `WhisperKitFileTranscriber` as well as live dictation.
+- **Better conditioning prompts & phonetic word snapping (`DictationVocabularySnapper`, `AppModel`, `DictationCustomization`):**
+  - Removed the `"Vocabulary:"` prefix from WhisperKit's `promptTokens` (preventing short-clip prompt echoing), put user custom vocabulary, app-profile terms, nearby hints, and learned words *ahead* of built-in tech brands, skipped English built-ins during non-English Whisper dictation, and passed `lastDictationNearbyHints` consistently into `DictationSmartCleanup.clean(...)`.
+  - Upgraded `DictationVocabularySnapper` to a 4-word window (`"chat g p t"` → `"ChatGPT"`) and added phonetic skeleton matching (`"the curve EV"` → `"the Curvv EV"`, `"Open Clod"` → `"Open Claude"`, `"super base"` → `"Supabase"`) while keeping lowercase common words untouched.
+- **Whisper models, auto-detect, warm-up & voice edit (`WhisperKitFileTranscriber`, `DictationCustomization`, `MicTranscriber`, `AppModel`, `LanguagePickerView`, `SettingsView`, `DictatorApp`, `FloatingPill`):**
+  - Added `Distil Large v3` and `Large v3` alongside `Large v3 Turbo` (now the default WhisperKit variant), added `"Auto-detect"` language support when WhisperKit is selected (with safe Apple Speech fallback resolution), added `"Claude Code"` and `"WhisperKit"` to `DictationContextHints.builtInWords`, wired `onModelDownloaded` warm-up + launch/engine-switch warm-up, and upgraded Selected Text Edit capture to run through WhisperKit/Parakeet + vocabulary snapping.
+- **Tests:** `./Scripts/test.sh` (436 Xcode tests, 10 skipped, 0 failures) and `swift test --package-path Packages/DictatorParakeet` (11 tests, 3 opt-in skipped, 0 failures). Packaged with `./Scripts/package-app.sh` and deployed to `/Applications/Dictator.app`.
+
+## Completed — TypeWhisper parity batch (Audio ducking, Mic priority, Batch queue, Speaker tools) (2026-12-01)
+
+- **Live WhisperKit dictation engine (`WhisperKitDictationEngine`, `DictationEngine`, `DictationEngineRows`, `FloatingPill`, `DictatorApp`, `AppModel`):**
+  - Added `.whisperKit` as a 3rd live dictation engine alongside **Apple Speech** and **Parakeet**, sharing downloaded WhisperKit models (`Tiny`, `Base`, `Small`, `Large Turbo`) with **Files**, warming up in memory with a 10-minute idle unload, conditioning decoding with `promptTokens` from active vocabulary hints, and supporting **Re-transcribe** in History.
+- **Context-aware Apple Intelligence homophone repair (`DictationCleanup`, `DictationCustomization`, `AppModel`):**
+  - Passed target app name, focused window title, and safe expanded dev/brand terms (`Codex`, `Claude`, `Cursor`, `Gemini`, `Antigravity`, etc.) into Apple Intelligence `Polished` mode (`minimumLength = 4`, short-phrase repair overlap guard `>= 0.50`) while keeping Parakeet CTC free of unrequested built-in brands.
+- **Smart space between consecutive dictations (`TextInsertionService`):**
+  - Extended `spaced(_:after:)` cleanly to unverified Electron/Chromium fallback pastes using readable AX context when available or same-app trailing-character history within 20 seconds (`"Codex"` + `"But..."` → `"Codex But..."`).
+- **Parakeet false-positive vocabulary fix (`ParakeetRecognizer`, `AppModel`, `ParakeetFileTranscriber`):**
+  - Stopped feeding unrequested built-in tech brands (`"ChatGPT"`, `"OpenAI"`, etc.) and scraped `nearbyHints` into Parakeet's CTC keyword-boosting rescorer (keeping them in `DictationVocabularySnapper` + Apple `contextualStrings` instead), and raised `ParakeetRecognizer.minimumVocabularySimilarity` to `0.68` and `minimumVocabularyCombinedConfidence` to `0.65` so common words like `"change"` (`~0.57` similarity to `"ChatGPT"`) are never replaced.
+- **Audio ducking vs full mute (`OutputMuter`, `AppModel`, `SettingsView`):**
+  - Added `AudioDuckingMode` (`Mute completely` or `Lower to 15%`) so system playback volume can either mute or smoothly duck while dictating and restore its exact pre-dictation level afterward.
+- **Preferred microphone priority fallback (`AudioService`, `SettingsView`):**
+  - Added persistent `preferredDeviceNames` ordered fallback under `Settings → Dictation` when Microphone is set to `System default`, with live Connected/Offline indicators, up/down reordering, and `AudioService.resolvedDeviceID(selected:preferredNames:in:)`.
+- **Batch file transcription queue (`FileTranscriptionWorkspace`, `AppModel`, `FileTranscriptionView`):**
+  - Picking or dropping multiple audio/video files queues them sequentially under the selected engine (`.parakeet`, `.apple`, `.whisperKit`) with live row status, per-item Open/Retry/Remove controls, and Stop Queue / Clear Finished actions.
+- **Meeting speaker formatting & rename tools (`MeetingSpeakerFormatter`, `MeetingNotesView`):**
+  - Added instant `"Format speaker turns"` and `"Rename speaker…"` actions (with detected-speaker chips, note editor menu, and sidebar context menu) for speaker-labeled transcripts without extra model downloads.
+
+## Completed — Wispr Flow & TypeWhisper-parity writing upgrade (2026-12-01)
+
+- **Structured voice-to-text formatting (`DictationStructureFormatter`):**
+  - Automatic paragraph breaks on long dictations (55+ words, 4+ sentences) and topic-transition cues without breaking short notes or manually structured text.
+  - Spoken bullet lists (`"bullet point ..."`) and numbered/ordinal sequences (`"First ... Second ... Third ..."`, `"Number one ... Number two ..."`) with non-list prose guardrails.
+  - Automatic email greeting & sign-off separation (`"Hi Sam,\n\n...\n\nBest regards,\nRudra"`).
+- **Context-aware Apple Intelligence polish (`DictationSmartCleanup` & `AppModel`):**
+  - Passes active mode (`Email`, `Message`, `Document/Notes`), target app name, and custom vocabulary spellings to `SystemLanguageModel` on macOS 26+/27, with a `isSafeSmartPolish` gate that allows paragraph breaks, lists, false-start cleanup, and contextual repairs while still blocking hallucinations/answered questions.
+  - Captures focused browser window titles via `TextInsertionService.focusedWindowTitle(for:)` so Gmail/Outlook/Slack/Teams in Chrome, Safari, Arc, Firefox, Brave, and Edge automatically resolve `.email` / `.message` mode and tone.
+- **Code & line-break `knownGap` fixes (`DictationCustomization.swift`):**
+  - Fixed `dot` member access (`user_id = user.id`), function call / bracket indexing spacing (`print(name)`, `items[0]`), spoken quote pairing (`"hello"`), repeated operators/flags (`==`, `--verbose`), punctuated line-break commands (`"Thanks. New line. Bye."`), and literal-phrase protection (`"I need a new line of credit."`).
+- **On-the-fly pill & menu bar controls (`FloatingPill.swift`, `DictatorApp.swift`, `AppModel.swift`):**
+  - Added Writing Mode, Engine, and Language pickers directly to the floating pill context menu, plus `"Correct Last Dictation…"` in both the pill and menu bar to jump straight into Home with the latest dictation ready to edit/learn/re-transcribe.
+- **Quiet-speech normalization (`ParakeetRecognizer.swift`):**
+  - Gently amplifies soft/whispered speech (peak `0.012…0.25`) toward `0.5` before Parakeet inference without boosting room noise below `0.012` or clipping louder speech.
+- **Final UX, accessibility & polish pass:**
+  - `DictationView`: `HistoryRow` exposes actions to `@FocusState`, uses tokenized copy confirmation + VoiceOver announcements, uses `.hkFigureL`, `Theme.s0`, `.hkSheetTitle`, and `.foregroundStyle`.
+  - `Components.swift`, `TransformView`, `MeetingNotesView`, `SettingsView`, `DictationEngineSettings`, `LanguagePickerView`, `FloatingPill`, `EvaluateView`, `UseView`: `SelectableCard` combines accessibility children; `CopyButton` respects Reduce Motion; custom transforms add VoiceOver edit/delete actions; `MeetingNotesView` explains `captureGate` when Start is disabled; `ShortcutSettings` polls Accessibility trust; `DictationAppProfilesEditor` auto-expands overrides when editing; `DictationEngineSettings` confirms before removing Parakeet and displays download percentage; `LanguageTile` supports double-click to save; `FloatingPill` resets `isHoveringCard` on card changes and honors Reduce Motion in `CountdownCloseButton`; `EvaluateView` adds confusion-matrix cell labels and caps cell background opacity; `UseView` labels sliders.
+- **Tests:** `swift test --package-path Packages/DictatorParakeet` (10 run, 3 opt-in skipped, 0 failures) and `./Scripts/test.sh` (21 package tests + 419 Xcode tests, 10 skipped, 0 failures). Left packaging/signing for user sign-off.
+
+## Completed — full application audit & multi-phase fixes (2026-12-01)
+
+- **Phase 1 (Stability & Concurrency):**
+  - `AppModel.startAccessibilityWatcher()` now diffs `AXIsProcessTrusted()` instead of unregistering/re-registering Carbon hotkeys every 1.5s; stored `appActivationObserver` token.
+  - `AppModel.insertDictationTextAsync()` guards `!isInsertingDictation` before launching; added `TextInsertionService.insertAsync(_:)` so fallback pastes return their real outcome; `postCommandV` uses `Task.sleep(for: .milliseconds(35))` instead of blocking `@MainActor` with `usleep`; `watchActivations()` prunes terminated PIDs from `exposedProcesses`.
+  - `MicTranscriber.handle(generation:result:)` checks `generation` before restarting after silence/timeout.
+  - `GlobalHotKeyRegistration` adds `deinit` to unregister Carbon hotkeys/handlers.
+  - `LocalFileTranscriber` adds a 45s inactivity watchdog so stalled `SFSpeechRecognitionTask`s don't hang `isTranscribing`.
+  - `SystemAudioService` moves Core Audio tap/aggregate/engine setup & teardown onto a background `DispatchQueue` and throttles level updates with `AudioLevelMailbox` (60 Hz).
+- **Phase 2 (Text & Data Correctness):**
+  - `DictationSmartFormatter.format(_:)` runs `formatDecimals` and `formatQuantities` before `formatUnits` (so `"two point five gigabytes"` → `"2.5 GB"`), and `parseYearWords` supports `2000`–`2099`.
+  - `DictationVocabularySnapper.apply(_:terms:)` processes line-by-line so words adjacent to `\n` still snap.
+  - `AppModel.parakeetText(_:peakLevelOverride:)` avoids reading stale `audio.peakLevel` during `retranscribeDictation` and `recoverCancelledDictation`.
+  - `TranscriptStitcher.isNewPhrase` detects longer unrelated phrases when `start == 0`.
+  - `DictationView.groupedHistory` groups via `Dictionary(grouping:by:)` sorted descending; `PersonalizationView` uses unique offset IDs for snippets/corrections; `StyleView` resets `polishesWithAppleIntelligence` if the local cleanup model is removed and previews the true `.polished` sample.
+- **Phase 3 (UI/UX, 980×680 Layout & Accessibility):**
+  - `BreathRibbon` snaps to live `target` under Reduce Motion so live speech still shapes the ribbon.
+  - `ListRow`, `TrainView.WordRow`, and `DictationView.HistoryRow` expose actions to keyboard focus and VoiceOver; `HistoryRow` only taps-to-expand when collapsed so expanded text can be selected; `UnderlineTabs` and `LabProgress` set `.isSelected`; `SearchField` auto-focuses on open; `HoldToCaptureButton` cleans up on `.onDisappear`; `DestructiveButtonStyle` animates hover.
+  - `OnboardingView` maps `.speechRecognition` to `.waveform`, avoids duplicate VoiceOver labels on `PermissionCard`, cancels `MicTestStep` start tasks on disappear, and updates `ShortcutStep` on shortcut/focus changes.
+  - `MeetingNotesView` wraps in `ScrollView` for 980×680, includes `!service.isStarting` in `hasNoNotesYet`, formats short durations (`45s`/`12m`), and falls back blank titles to `"Untitled meeting"`. `DictationView.figuresLine` uses `ViewThatFits` for narrow windows.
+  - `FloatingPill` adds `.id(model.completedDictationCount)` to `transcriptCard`'s countdown, fixes `pillMenu` `"Cancel Meeting Start"` to call `cancelStarting()`, and hides `elapsed` from VoiceOver.
+  - `PersonalizationView` fixes the `.corrections` placeholder typo and puts `SearchField` in an `HStack` instead of overlapping `UnderlineTabs`; `TransformView` adds `!isBusy` to `canGenerate`, styles `Done`/`Discard`, and uses `TextInsertionService.undoShortcut.label`; `InsightsView` guards `historyCount > 0` copy; `UseView` fixes `LabeledContent` layout and `.foregroundStyle`; `SilentCaptureHUDController` hides immediately on `didBecomeActiveNotification`.
+- **Phase 4 (Performance & Cleanup):**
+  - `ParakeetDictationEngine` adds a 10-minute idle unload mirroring `LocalCleanupModel`.
+  - `DictationCleanup` caches `sentenceStartExpression`; `SettingsView` `InsertionSettings` uses `Glyph(.warning)` and `Theme` tokens; `HubToolbar` uses `TextInsertionService.undoShortcut.label`.
+
 ## Completed — design and motion pass (2026-11-25)
 
 - Audit and decisions: `docs/DESIGN_PASS_2026-11-25.md`. Tokens and rules: `docs/DESIGN_SYSTEM.md` › Motion.

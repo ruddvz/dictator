@@ -98,7 +98,7 @@ struct TrainView: View {
             }
             HoldToCaptureButton(
                 title: "Capture “\(word)”",
-                shortcut: "Control",
+                shortcut: model.captureShortcut.label,
                 isCapturing: model.capture.isCapturing,
                 isEnabled: model.selectedWord != nil && model.motion.status == .streaming,
                 onBegin: model.capture.begin,
@@ -252,12 +252,12 @@ private struct WordRow: View {
         }
         .buttonStyle(.plain)
         .overlay(alignment: .topTrailing) {
-            if hovering {
-                Button("Delete “\(word)”", icon: .trash, action: onDelete)
-                    .buttonStyle(IconButtonStyle())
-                    .padding(.trailing, Theme.s2)
-                    .padding(.top, Theme.s1)
-            }
+            Button("Delete “\(word)”", icon: .trash, action: onDelete)
+                .buttonStyle(IconButtonStyle())
+                .padding(.trailing, Theme.s2)
+                .padding(.top, Theme.s1)
+                .opacity(hovering || isSelected ? 1 : 0)
+                .allowsHitTesting(hovering || isSelected)
         }
         .onHover { hovering = $0 }
         .animation(Theme.gentle, value: count)

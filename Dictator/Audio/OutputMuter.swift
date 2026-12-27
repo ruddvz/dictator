@@ -8,17 +8,31 @@ import Foundation
 /// It only undoes what it did: output that was already muted stays muted, and if you change the
 /// volume or mute while dictating, your change wins. The device it muted is remembered on disk, so
 /// a crash or force-quit mid-dictation is undone on the next launch.
+enum AudioDuckingMode: String, CaseIterable, Identifiable {
+    case mute = "Mute completely"
+    case duck = "Lower to 15%"
+
+    static let storageKey = "audioDuckingMode"
+    var id: String { rawValue }
+}
+
 @MainActor
 final class OutputMuter {
     private struct Muted: Codable {
         var deviceID: AudioDeviceID
-        /// Whether the device's mute switch was used; otherwise its volume was set to 0.
+        /// Whether the device's mute switch was used; otherwise its volume was lowered or set to 0.
         var usedMuteSwitch: Bool
         var previousVolume: Float32
+        var targetVolume: Float32?
     }
 
     private static let storageKey = "outputMuterPending"
+    private static let duckedLevel: Float32 = 0.15
     private var pendingMute: Task<Void, Never>?
+    var mode: AudioDuckingMode = AudioDuckingMode(
+        rawValue: UserDefaults.standard.string(forKey: AudioDuckingMode.storageKey) ?? "") ?? .mute {
+        didSet { UserDefaults.standard.set(mode.rawValue, forKey: AudioDuckingMode.storageKey) }
+    }
 
     init() {
         restoreAfterUnexpectedExit()
@@ -42,19 +56,27 @@ final class OutputMuter {
         if muted.usedMuteSwitch {
             // Still muted means nobody touched it; anything else is the user's own choice.
             if Self.isMuted(muted.deviceID) == true { Self.setMuted(false, on: muted.deviceID) }
-        } else if let volume = Self.volume(of: muted.deviceID), volume < 0.001 {
+        } else if let volume = Self.volume(of: muted.deviceID),
+                  abs(volume - (muted.targetVolume ?? 0)) < 0.025 {
             Self.setVolume(muted.previousVolume, on: muted.deviceID)
         }
     }
 
     private func muteNow() {
         guard stored == nil, let device = Self.defaultOutputDevice() else { return }
+        if mode == .duck, Self.isMuted(device) != true, let volume = Self.volume(of: device) {
+            guard volume > Self.duckedLevel + 0.01,
+                  Self.setVolume(Self.duckedLevel, on: device) else { return }
+            stored = Muted(deviceID: device, usedMuteSwitch: false,
+                           previousVolume: volume, targetVolume: Self.duckedLevel)
+            return
+        }
         if let isMuted = Self.isMuted(device) {
             guard !isMuted, Self.setMuted(true, on: device) else { return }
-            stored = Muted(deviceID: device, usedMuteSwitch: true, previousVolume: 0)
+            stored = Muted(deviceID: device, usedMuteSwitch: true, previousVolume: 0, targetVolume: nil)
         } else if let volume = Self.volume(of: device), volume > 0.001 {
             guard Self.setVolume(0, on: device) else { return }
-            stored = Muted(deviceID: device, usedMuteSwitch: false, previousVolume: volume)
+            stored = Muted(deviceID: device, usedMuteSwitch: false, previousVolume: volume, targetVolume: 0)
         }
     }
 

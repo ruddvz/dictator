@@ -24,6 +24,7 @@ struct InsightsView: View {
                         .buttonStyle(SecondaryButtonStyle())
                         .confirmationDialog("Reset insights?", isPresented: $confirmReset) {
                             Button("Reset", role: .destructive) { model.resetUsageInsights() }
+                            Button("Cancel", role: .cancel) {}
                         } message: {
                             Text("Clears these totals and your streak. History is not changed.")
                         }
@@ -379,8 +380,13 @@ private struct VoiceProfileSection: View {
                     if profile.isUnlocked(card) { VoiceTile(title: card.title) { content(card) } }
                     else { LockedTile(card: card, remaining: card.unlocksAt - profile.dictations) }
                 }
-                Text("Read from your last \(profile.historyCount) saved dictation\(profile.historyCount == 1 ? "" : "s") on this Mac.")
-                    .font(.hkCaption).foregroundStyle(Theme.ink2)
+                if profile.historyCount > 0 {
+                    Text("Read from your last \(profile.historyCount) saved dictation\(profile.historyCount == 1 ? "" : "s") on this Mac.")
+                        .font(.hkCaption).foregroundStyle(Theme.ink2)
+                } else {
+                    Text("History saving is currently off. Turn it on in Settings › Data & privacy to refresh your voice profile.")
+                        .font(.hkCaption).foregroundStyle(Theme.ink2)
+                }
             }
         }
     }

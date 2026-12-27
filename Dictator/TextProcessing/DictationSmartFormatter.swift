@@ -51,9 +51,9 @@ enum DictationSmartFormatter {
         result = formatClockTimes(result)
         result = formatCurrencies(result)
         result = formatPercentages(result)
-        result = formatUnits(result)
         result = formatDecimals(result)
         result = formatQuantities(result)
+        result = formatUnits(result)
         result = formatCJK(result)
         return result
     }
@@ -239,16 +239,16 @@ enum DictationSmartFormatter {
     /// "sixty miles per hour" -> "60 mph"
     static func formatUnits(_ text: String) -> String {
         var result = text
-        let unitMappings: [(pattern: String, replacement: (Int) -> String)] = [
-            (#"(?i)\b([\p{L}\d-]+)\s+degrees?\s+celsius\b"#, { "\($0)°C" }),
-            (#"(?i)\b([\p{L}\d-]+)\s+degrees?\s+fahrenheit\b"#, { "\($0)°F" }),
-            (#"(?i)\b([\p{L}\d-]+)\s+degrees?\b"#, { "\($0)°" }),
-            (#"(?i)\b([\p{L}\d-]+)\s+(?:gigabytes?|gb)\b"#, { "\($0) GB" }),
-            (#"(?i)\b([\p{L}\d-]+)\s+(?:megabytes?|mb)\b"#, { "\($0) MB" }),
-            (#"(?i)\b([\p{L}\d-]+)\s+(?:kilobytes?|kb)\b"#, { "\($0) KB" }),
-            (#"(?i)\b([\p{L}\d-]+)\s+(?:terabytes?|tb)\b"#, { "\($0) TB" }),
-            (#"(?i)\b([\p{L}\d-]+)\s+miles?\s+per\s+hour\b"#, { "\($0) mph" }),
-            (#"(?i)\b([\p{L}\d-]+)\s+kilometers?\s+per\s+hour\b"#, { "\($0) km/h" })
+        let unitMappings: [(pattern: String, replacement: (String) -> String)] = [
+            (#"(?i)\b(\d+(?:\.\d+)?|[\p{L}\d-]+)\s+degrees?\s+celsius\b"#, { "\($0)°C" }),
+            (#"(?i)\b(\d+(?:\.\d+)?|[\p{L}\d-]+)\s+degrees?\s+fahrenheit\b"#, { "\($0)°F" }),
+            (#"(?i)\b(\d+(?:\.\d+)?|[\p{L}\d-]+)\s+degrees?\b"#, { "\($0)°" }),
+            (#"(?i)\b(\d+(?:\.\d+)?|[\p{L}\d-]+)\s+(?:gigabytes?|gb)\b"#, { "\($0) GB" }),
+            (#"(?i)\b(\d+(?:\.\d+)?|[\p{L}\d-]+)\s+(?:megabytes?|mb)\b"#, { "\($0) MB" }),
+            (#"(?i)\b(\d+(?:\.\d+)?|[\p{L}\d-]+)\s+(?:kilobytes?|kb)\b"#, { "\($0) KB" }),
+            (#"(?i)\b(\d+(?:\.\d+)?|[\p{L}\d-]+)\s+(?:terabytes?|tb)\b"#, { "\($0) TB" }),
+            (#"(?i)\b(\d+(?:\.\d+)?|[\p{L}\d-]+)\s+miles?\s+per\s+hour\b"#, { "\($0) mph" }),
+            (#"(?i)\b(\d+(?:\.\d+)?|[\p{L}\d-]+)\s+kilometers?\s+per\s+hour\b"#, { "\($0) km/h" })
         ]
 
         for (pattern, transform) in unitMappings {
@@ -257,8 +257,11 @@ enum DictationSmartFormatter {
                 guard let wholeRange = Range(match.range, in: result),
                       let numRange = Range(match.range(at: 1), in: result) else { continue }
                 let numStr = String(result[numRange])
-                guard let val = parseNumber(numStr) else { continue }
-                result.replaceSubrange(wholeRange, with: transform(val))
+                if numStr.contains("."), Double(numStr) != nil {
+                    result.replaceSubrange(wholeRange, with: transform(numStr))
+                } else if let val = parseNumber(numStr) {
+                    result.replaceSubrange(wholeRange, with: transform("\(val)"))
+                }
             }
         }
 
@@ -619,13 +622,14 @@ enum DictationSmartFormatter {
     }
 
     private static func parseYearWords(_ text: String) -> Int? {
-        let lower = text.lowercased()
-        if lower == "twenty twenty six" || lower == "twenty twenty-six" { return 2026 }
-        if lower == "twenty twenty five" || lower == "twenty twenty-five" { return 2025 }
-        if lower == "twenty twenty seven" || lower == "twenty twenty-seven" { return 2027 }
-        if lower == "twenty twenty four" || lower == "twenty twenty-four" { return 2024 }
-        if lower == "twenty thirty" { return 2030 }
-        return nil
+        let words = text.lowercased()
+            .replacingOccurrences(of: "-", with: " ")
+            .split(whereSeparator: \.isWhitespace)
+            .map(String.init)
+        guard words.first == "twenty", words.count >= 2, words.count <= 3 else { return nil }
+        let suffix = words.dropFirst().joined(separator: " ")
+        guard let yearSuffix = parseNumber(suffix), (0...99).contains(yearSuffix) else { return nil }
+        return 2000 + yearSuffix
     }
 
     /// Formats compound spoken ordinals: "twenty first" -> "21st", "thirty second" -> "32nd", "hundredth" -> "100th".

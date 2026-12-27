@@ -89,8 +89,9 @@ final class MicTranscriber {
     }
 
     private func prepareRecognizer(localeIdentifier: String) async -> Bool {
+        let resolvedLocale = DictationLanguage.resolvedAppleLocale(for: localeIdentifier)
         if SFSpeechRecognizer.authorizationStatus() == .authorized,
-           preparedLocaleIdentifier == localeIdentifier,
+           preparedLocaleIdentifier == resolvedLocale,
            let recognizer, recognizer.isAvailable, recognizer.supportsOnDeviceRecognition {
             self.recognizer = recognizer
             return true
@@ -121,14 +122,14 @@ final class MicTranscriber {
             }
             return false
         }
-        let recognizer = SFSpeechRecognizer(locale: Locale(identifier: localeIdentifier))
+        let recognizer = SFSpeechRecognizer(locale: Locale(identifier: resolvedLocale))
         self.recognizer = recognizer
         guard let recognizer, recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else {
             preparedLocaleIdentifier = nil
-            error = "On-device speech recognition is unavailable for \(localeIdentifier) on this Mac. No audio was sent for remote recognition."
+            error = "On-device speech recognition is unavailable for \(resolvedLocale) on this Mac. No audio was sent for remote recognition."
             return false
         }
-        preparedLocaleIdentifier = localeIdentifier
+        preparedLocaleIdentifier = resolvedLocale
         return true
     }
 
@@ -228,9 +229,11 @@ final class MicTranscriber {
             return
         }
         // Recognition tasks end on silence/timeout; keep listening with a fresh one.
+        let delayMs = result.failure != nil && !result.isBenignEnd ? 500 : 50
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(result.failure != nil && !result.isBenignEnd ? 500 : 50))
-            self?.startTask()
+            try? await Task.sleep(for: .milliseconds(delayMs))
+            guard let self, self.generation == generation, self.isRunning, !self.isFinalizing else { return }
+            self.startTask()
         }
     }
 
