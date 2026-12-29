@@ -86,10 +86,12 @@ struct InsightsView: View {
         .fixedSize()
         // This corner sits on the brightest silk, so the words get a soft patch of the stage behind them.
         .background {
-            RoundedRectangle(cornerRadius: Theme.s5, style: .continuous)
-                .fill(Theme.stageLow.opacity(0.7))
-                .padding(-Theme.s2)
-                .blur(radius: Theme.s4)
+            EllipticalGradient(stops: [.init(color: Theme.stageLow.opacity(0.85), location: 0),
+                                       .init(color: Theme.stageLow.opacity(0.7), location: 0.6),
+                                       .init(color: Theme.stageLow.opacity(0), location: 1)])
+                .padding(.horizontal, -Theme.s7)
+                .padding(.vertical, -Theme.s5)
+                .allowsHitTesting(false)
         }
         .accessibilityElement(children: .combine)
     }
