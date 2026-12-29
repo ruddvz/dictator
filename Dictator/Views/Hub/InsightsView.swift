@@ -84,6 +84,13 @@ struct InsightsView: View {
         .lineLimit(1)
         .multilineTextAlignment(.trailing)
         .fixedSize()
+        // This corner sits on the brightest silk, so the words get a soft patch of the stage behind them.
+        .background {
+            RoundedRectangle(cornerRadius: Theme.s5, style: .continuous)
+                .fill(Theme.stageLow.opacity(0.7))
+                .padding(-Theme.s2)
+                .blur(radius: Theme.s4)
+        }
         .accessibilityElement(children: .combine)
     }
 
@@ -103,6 +110,8 @@ struct InsightsView: View {
         guard let saved = VoiceProfile.timeSavedFigure(minutes: VoiceProfile.minutesSaved(ledger: ledger)) else {
             return bookComparison
         }
+        // The line has to fit beside your rank, so a narrow window keeps the part about you.
+        guard window.width >= Theme.narrowWindow else { return "You’ve saved \(saved) of typing." }
         return bookComparison + " You’ve saved \(saved) of typing."
     }
 

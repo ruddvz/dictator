@@ -158,7 +158,7 @@ struct MeetingNotesView: View {
     private var recorder: some View {
         @Bindable var meeting = service
         if service.isCapturing {
-            StageHeader(subtitle: "Taking the minutes. The words stay on this Mac, and the sound isn’t kept.") {
+            StageHeader(subtitle: "The words stay on this Mac. The sound isn’t kept.") {
                 // The clock ticks on its own, so the notes below don't redraw with it.
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     Text(MeetingDigest.clock(context.date.timeIntervalSince(service.activeMeetingStartedAt ?? context.date)))
@@ -524,11 +524,11 @@ struct MeetingNotesView: View {
     private var audioSourceDescription: String {
         switch service.audioSource {
         case .microphone:
-            "Takes the minutes from your microphone. Voices in your headphones may be missed."
+            "Takes minutes from your microphone. Headphone voices may be missed."
         case .systemAudio:
-            "Takes the minutes from apps on this Mac, not from your microphone."
+            "Takes minutes from this Mac’s apps, not your microphone."
         case .both:
-            "Takes the minutes from your microphone and the apps on this Mac."
+            "Takes minutes from your microphone and this Mac’s apps."
         }
     }
 
