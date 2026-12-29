@@ -252,6 +252,15 @@ final class SilkLayerView: NSView {
     /// Bumped for every new drawing, so a slow old one can't replace it.
     private var generation = 0
     private var pendingDraw: DispatchWorkItem?
+    private var pendingSpin: Operation?
+
+    /// Spinning the threads is heavy, so views take turns instead of each taking every core.
+    private static let spinning: OperationQueue = {
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 2
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
 
     /// Paused by the owner, by scrolling, or for being scrolled away. Kept apart so one can't undo another.
     private var ownerPaused = false
@@ -416,15 +425,23 @@ final class SilkLayerView: NSView {
         let width = Int((bounds.width * (1 + 2 * SilkRaster.overscanX) * scale).rounded())
         let height = Int((bounds.height * (1 + 2 * SilkRaster.overscanY) * scale).rounded())
         let colors = resolvedColors(for: pattern)
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let images = zip(pattern.bands, colors).map { band, color in
-                Self.image(of: band, in: pattern, color: color, width: width, height: height, scale: Double(scale))
+        // A size that has been replaced is dropped, between threads if it is already being spun.
+        pendingSpin?.cancel()
+        let spin = BlockOperation()
+        spin.addExecutionBlock { [weak self, unowned spin] in
+            var images: [CGImage?] = []
+            for (band, color) in zip(pattern.bands, colors) {
+                guard !spin.isCancelled else { return }
+                images.append(Self.image(of: band, in: pattern, color: color, width: width, height: height,
+                                         scale: Double(scale)))
             }
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [images] in
                 guard let self, self.generation == current else { return }
                 self.show(images, scale: scale)
             }
         }
+        pendingSpin = spin
+        Self.spinning.addOperation(spin)
     }
 
     /// The pattern's colours as sRGB components, in the appearance being drawn for.
