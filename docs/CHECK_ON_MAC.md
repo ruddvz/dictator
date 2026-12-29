@@ -46,7 +46,7 @@ This draws every page full and empty at 1240 × 860, and full at 980 × 680, in 
 | Page | Look for |
 | --- | --- |
 | Every page | The title and the sheet's edge stay in one place when you change page. Title and first line start at the same x. Nothing is cut off at 980 × 680. Text over the bright part of the silk is easy to read. |
-| Home | The line fits at every width. Figures fold into a row when the window is narrow. The open dictation isn't listed twice. Undo works after a delete. |
+| Home | The line fits at every width. Figures give way to the words when the window is narrow. The open dictation isn't listed twice. Undo works after a delete. |
 | Insights | The day under the pointer is read out. Month names don't collide. A single day of data and no data both look deliberate. |
 | Style | The struck-out sentence matches the chosen level. Tone choices are saved. |
 | Transforms | The rail scrolls with many of your own transforms. ⌘↩ runs the chosen one. Use this version, then undo. |

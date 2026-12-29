@@ -524,7 +524,7 @@ struct MeetingNotesView: View {
     private var audioSourceDescription: String {
         switch service.audioSource {
         case .microphone:
-            "Takes minutes from your microphone. Headphone voices may be missed."
+            "Takes minutes from your mic. Headphone voices may be missed."
         case .systemAudio:
             "Takes minutes from this Mac’s apps, not your microphone."
         case .both:

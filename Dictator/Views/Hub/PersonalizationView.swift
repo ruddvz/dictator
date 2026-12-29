@@ -112,7 +112,7 @@ struct PersonalizationView: View {
     var body: some View {
         HubPage(.personalization) {
             StageHeader("Vocabulary",
-                        subtitle: "Names, shortcuts and fixes. You have the final word.") {
+                        subtitle: "Names, shortcuts and your final word.") {
                 if section == .vocabulary {
                     Button("Import…", icon: .download) { wordListMessage = model.importVocabularyWordList() }
                         .buttonStyle(StageGhostButtonStyle())

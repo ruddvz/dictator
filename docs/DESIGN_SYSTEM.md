@@ -29,7 +29,7 @@ Nothing goes above the title: no greeting, no eyebrow, no status line. If a page
 
 A page is `HubPage(.style) { header on the stage } content: { words on the sheet }`. The header is always `StageHeader`: a title, one line under it, actions at the right. The title can be more than words: Home sets the key into its line, Insights counts the words up, Meeting notes runs the clock. An alert may take a second line, which runs into the foot. The content is `SheetScroll`, or a rail (`railWidth` 270) and a `SheetScroll` with a `ColumnRule` between them and `fillsWidth: true`. The first run uses the same frame, small.
 
-**Narrow windows.** `\.hubWindow` is the window's size. Under `narrowWindow` (1140) Home's figures fold from a column into a row, Insights' four figures become two by two, and lines that only repeat something give way. The smallest window is 980 × 680, and every page must be complete in it.
+**Narrow windows.** `\.hubWindow` is the window's size. Under `narrowWindow` (1140) Home's figures give their column to the words (Insights still has them), Insights' four figures become two by two, and lines that only repeat something give way. The smallest window is 980 × 680, and every page must be complete in it.
 
 ## Why this exists
 

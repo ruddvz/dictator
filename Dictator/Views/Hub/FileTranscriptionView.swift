@@ -216,7 +216,7 @@ struct FileTranscriptionView: View {
         guard workspace.selectedURL == nil || !currentText.isEmpty else {
             return needsModel ? "Ready once the speech model below is downloaded." : "Ready to transcribe on this Mac."
         }
-        return currentStatus ?? "Text and subtitles, made on this Mac. One file or many: M4A, MP3, WAV or MOV."
+        return currentStatus ?? "Text and subtitles, made on this Mac: M4A, MP3, WAV or MOV."
     }
 
     /// Audio and video. A file macOS knows as something else is turned away at the drop.

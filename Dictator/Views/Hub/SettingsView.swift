@@ -47,7 +47,7 @@ struct SettingsView: View {
 
     var body: some View {
         HubPage(.settings) {
-            StageHeader("Settings", subtitle: "How Dictator listens, writes and looks. Everything stays on this Mac.") {
+            StageHeader("Settings", subtitle: "How Dictator listens, writes and looks. All on this Mac.") {
                 SearchField(prompt: "Search settings", text: $query, onClose: query.isEmpty ? nil : { query = "" },
                             isOnStage: true)
                     .onSubmit { if let first = SettingsIndex.matches(query).first { open(first) } }
