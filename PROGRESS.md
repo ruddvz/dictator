@@ -1,5 +1,16 @@
 # Dictator progress
 
+## On the Mac: build 2.0.0 checked in part (2026-12-30), voice checks still open
+
+- Installed with `./Scripts/install.sh` after a backup. History, usage and transcript files were byte-identical after the first install, and the signature is unchanged (`Dictator Local Signing`).
+- Tests: 505 run, 10 skipped, 0 failures. The branch built without compile errors.
+- Fixed: the snapshot test run hung because every silk view drew on every core, replaced sizes included; the snapshot test left its sample settings on for later tests; at 980 wide the Insights and Meeting notes lines were cut off and four others shrank; the rank in Insights was faint over the silk. README pictures redrawn.
+- Measured in the drawn pictures at 980 wide: title, line and sheet edge sit in the same place on all eight pages.
+- Seen live (before the header fixes): every page at 1226 x 976 and 980 x 680, dark and light partly.
+- NOT checked: full screen, a running meeting, a chosen file, the menu bar menu and card, login launch, Esc, Settings search, the setup tour, anything that needs a voice.
+- Left as they are: the row buttons on Home cover the end of a long line while the pointer is on the row; Home drops its figures (doesn't fold them) in a narrow window.
+- If the screen locks, `install.sh` waits at a keychain window, and the snapshot run can hang in `ParakeetFileTranscriberTests`; draw with `-only-testing:DictatorTests/HubSnapshotTests`.
+
 ## Written, NOT built or seen: one title height, menu card, small fixes (2026-12-29)
 
 - Every hub page has the same band (176 pt) and the same `StageHeader`. Home lost its greeting and daily line, and "Hold fn and talk." is its title. Insights, Files and a running meeting were cut down to fit. Rules: `docs/DESIGN_SYSTEM.md` › The bands.
