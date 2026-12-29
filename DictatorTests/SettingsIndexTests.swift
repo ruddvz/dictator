@@ -7,6 +7,7 @@ final class SettingsIndexTests: XCTestCase {
         XCTAssertEqual(SettingsIndex.matches("dark mode").map(\.title), ["Theme"])
         XCTAssertEqual(SettingsIndex.matches("GLOBE").first?.title, "Dictation key")
         XCTAssertTrue(SettingsIndex.matches("privacy").allSatisfy { $0.section == .data })
+        XCTAssertEqual(SettingsIndex.matches("lower volume").first?.title, "How quiet")
         XCTAssertEqual(SettingsIndex.matches("  "), [])
         XCTAssertEqual(SettingsIndex.matches("zebra"), [])
     }

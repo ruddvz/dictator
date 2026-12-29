@@ -138,7 +138,8 @@ struct PersonalizationView: View {
                         searching = false
                         removed = nil
                     }
-                    .overlay(alignment: .topTrailing) { searchControl }
+                    // Level with the tabs' words, not with the words and the rule under them.
+                    .overlay(alignment: .trailing) { searchControl.padding(.bottom, Theme.s2 + Theme.ruleWidth) }
 
                 if let removed {
                     UndoBar(message: "“\(removed.name)” deleted", hint: "Put it back",

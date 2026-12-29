@@ -1,4 +1,3 @@
-import CoreAudio
 import SwiftUI
 
 @main
@@ -41,13 +40,6 @@ struct DictatorApp: App {
                 Button("Dictator Setup Tour…") { appDelegate.model.openOnboarding() }
             }
         }
-
-        MenuBarExtra {
-            DictatorMenu(model: appDelegate.model)
-        } label: {
-            MenuBarLabel(model: appDelegate.model)
-        }
-        .menuBarExtraStyle(.menu)
     }
 }
 
@@ -55,8 +47,12 @@ struct DictatorApp: App {
 /// ⌘O, and the pages on ⌘1 to ⌘7. New Window is gone, as Dictator has one window.
 private struct HubCommands: Commands {
     let model: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        // The app's menus are made at launch, window or not, so the menu bar and the pill can open
+        // the window even when a login launch never showed one.
+        let _ = model.openWindow(with: openWindow)
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") { show(.settings) }
                 .keyboardShortcut(",")
@@ -90,6 +86,7 @@ final class DictatorAppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
     private let pill = FloatingPillController()
     private let silentHUD = SilentCaptureHUDController()
+    private lazy var menuBar = MenuBarController(model: model)
     private var launchedAtLogin = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -103,6 +100,7 @@ final class DictatorAppDelegate: NSObject, NSApplicationDelegate {
         guard !AppDataDirectory.isRunningTests else { return }
         model.start()
         observeHubWindows()
+        menuBar.install()
         pill.attach(to: model)
         silentHUD.attach(to: model)
         model.enableLaunchAtLoginOnFirstRun()
@@ -157,231 +155,22 @@ final class DictatorAppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// The menu bar glyph. It also gives the model a way to open the window that doesn't depend on the
-/// window having been opened once, since the label is drawn at launch.
-private struct MenuBarLabel: View {
-    let model: AppModel
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some View {
-        // A menu bar item shows one picture and nothing else, so the state is in the picture. The
-        // level is read only while listening, and only as one of a few sizes.
-        let state = MenuBarState.current(model)
-        Image(nsImage: MenuBarIcon.image(state, step: state == .listening ? MenuBarIcon.step(level: model.audio.level) : 0))
-        .accessibilityLabel(state == .ready ? "Dictator" : "Dictator, \(state.title())")
-        .task {
-            model.openMainWindow = {
-                model.isHubWindowOpen = true
-                // Bring the hub back if it is already open: openWindow on a WindowGroup always
-                // makes another window, so Open from the pill used to stack a second hub.
-                if let hub = NSApp.windows.first(where: { window in
-                    !(window is NSPanel) && window.canBecomeMain && (window.isVisible || window.isMiniaturized)
-                }) {
-                    if hub.isMiniaturized { hub.deminiaturize(nil) }
-                    hub.makeKeyAndOrderFront(nil)
-                } else {
-                    openWindow(id: "main")
-                }
-                NSApp.activate(ignoringOtherApps: true)
-            }
-        }
-    }
-}
-
-private struct DictatorMenu: View {
-    @Bindable var model: AppModel
-
-    var body: some View {
-        let isTranscribing = model.isFinalizingDictation || model.transcriber.isFinalizing
-        let meetingBusy = model.meetingNotes.isStarting || model.meetingNotes.isFinalizing
-        let lastText = model.transcriber.text.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        // 1. The card: what Dictator is doing, or how to start. A click opens the window.
-        card
-
-        Divider()
-
-        // 2. Start / Stop
-        Button(model.meetingNotes.isCapturing ? "Stop Meeting and Save" :
-               model.meetingNotes.isFinalizing ? "Saving Meeting…" :
-               model.meetingNotes.isStarting ? "Cancel Meeting Start" :
-               model.isFinalizingSelectedTextEdit ? "Finishing Voice Edit…" :
-               model.isSelectedTextEditCapturing ? "Stop Voice Edit" :
-               model.isStartingSelectedTextEdit ? "Cancel Voice Edit" :
-               isTranscribing ? "Finishing Dictation…" :
-               model.audio.isRunning ? "Stop Dictation" : "Start Dictation") {
-            if model.meetingNotes.isCapturing || model.meetingNotes.isStarting {
-                // stop() also cancels a meeting that is still starting.
-                model.meetingNotes.stop()
+extension AppModel {
+    /// Keeps SwiftUI's way to open the window, for everything that isn't a view.
+    func openWindow(with openWindow: OpenWindowAction) {
+        openMainWindow = { [weak self] in
+            self?.isHubWindowOpen = true
+            // Bring the hub back if it is already open: openWindow on a WindowGroup always
+            // makes another window, so Open from the pill used to stack a second hub.
+            if let hub = NSApp.windows.first(where: { window in
+                !(window is NSPanel) && window.canBecomeMain && (window.isVisible || window.isMiniaturized)
+            }) {
+                if hub.isMiniaturized { hub.deminiaturize(nil) }
+                hub.makeKeyAndOrderFront(nil)
             } else {
-                Task { await model.toggleDictation() }
+                openWindow(id: "main")
             }
-        }
-        .disabled(model.meetingNotes.isFinalizing || isTranscribing)
-        if !model.meetingNotes.isCapturing {
-            Button("Record Meeting") { model.startMeeting() }
-                .disabled(meetingBusy || isTranscribing || model.audio.isRunning)
-        }
-
-        Divider()
-
-        if !lastText.isEmpty {
-            Section("Last Dictation") {
-                Button("Paste Again") {
-                    Task { await model.pasteLastDictationAgain() }
-                }
-                Button("Copy") {
-                    model.copyDictationText()
-                }
-                Button("Correct Last Dictation…") {
-                    model.correctLastDictation()
-                }
-            }
-            Divider()
-        }
-
-        // 3. Submenus, each with its current choice in the title
-        Menu("Microphone: \(microphoneName)") {
-            Picker("Microphone", selection: Binding(get: { model.audio.selectedDeviceID },
-                                                    set: { model.audio.selectedDeviceID = $0 })) {
-                Text("System default").tag(AudioDeviceID?.none)
-                ForEach(model.audio.devices) { device in
-                    Text(device.name).tag(Optional(device.id))
-                }
-            }
-            .pickerStyle(.inline)
-        }
-        .disabled(model.audio.isRunning || model.audio.isStarting)
-
-        Menu("Language: \(languageName)") {
-            Picker("Language", selection: $model.dictationLanguage) {
-                if model.dictationEngine == .whisperKit {
-                    Text(DictationLanguage.autoDetect.name).tag(DictationLanguage.autoIdentifier)
-                }
-                // The same on-device list as Settings, so any saved language shows as selected.
-                ForEach(DictationLanguage.onDevice) { language in
-                    Text(language.name).tag(language.identifier)
-                }
-            }
-            .pickerStyle(.inline)
-            Divider()
-            Button("More Languages…") {
-                model.openSettings(.dictation)
-                model.openMainWindow?()
-                NSApp.activate(ignoringOtherApps: true)
-            }
-        }
-
-        Menu("Engine: \(model.dictationEngine == .parakeet ? "Parakeet" : "Apple Speech")") {
-            Picker("Engine", selection: $model.dictationEngine) {
-                Text("Apple Speech").tag(DictationEngine.appleSpeech)
-                if model.parakeet.isDownloaded {
-                    Text("Parakeet (fast)").tag(DictationEngine.parakeet)
-                }
-                if model.whisperFileTranscriber.selectedModelIsDownloaded {
-                    Text("WhisperKit (best accuracy)").tag(DictationEngine.whisperKit)
-                }
-            }
-            .pickerStyle(.inline)
-            if !model.parakeet.isDownloaded || !model.whisperFileTranscriber.selectedModelIsDownloaded {
-                Divider()
-                Button("Download Speech Models…") {
-                    model.openSettings(.dictation)
-                    model.openMainWindow?()
-                    NSApp.activate(ignoringOtherApps: true)
-                }
-            }
-        }
-
-        Divider()
-
-        // 4. History, Transcribe file, Recovery, Last transcription
-        Button("Show History") {
-            model.screen = .dictation
-            model.openMainWindow?()
             NSApp.activate(ignoringOtherApps: true)
         }
-
-        Button("Transcribe a File…") {
-            model.screen = .files
-            model.wantsFileChooser = true
-            model.openMainWindow?()
-            NSApp.activate(ignoringOtherApps: true)
-        }
-
-        if model.canRecoverLastRecording {
-            Button("Recover Last Recording") {
-                Task { await model.recoverLastRecording() }
-            }
-        }
-
-        Divider()
-
-        // 5. Global controls
-        Toggle("Pause Shortcuts", isOn: $model.isShortcutsPaused)
-        if model.pillHiddenUntil != nil {
-            Button("Show Dictation Bar Now") { model.unhideFloatingPill() }
-        } else {
-            Toggle("Show Dictation Bar", isOn: $model.showsFloatingPill)
-        }
-        Toggle("Dictation Sounds", isOn: $model.playsDictationSounds)
-        Toggle("Mute Audio While Dictating", isOn: $model.mutesAudioWhileDictating)
-
-        Divider()
-
-        // 6. Hub navigation & Quit
-        Button("Open Dictator") {
-            model.screen = .dictation
-            model.openMainWindow?()
-            NSApp.activate(ignoringOtherApps: true)
-        }
-
-        Button("Settings…") {
-            model.screen = .settings
-            model.openMainWindow?()
-            NSApp.activate(ignoringOtherApps: true)
-        }
-        .keyboardShortcut(",")
-
-        Divider()
-
-        Button("Quit Dictator") { NSApp.terminate(nil) }
-            .keyboardShortcut("q")
-    }
-
-    @ViewBuilder
-    private var card: some View {
-        let state = MenuBarState.current(model)
-        let today = model.usageLedger.days[UsageLedger.key(for: Date())]?.words ?? 0
-        let content = MenuCard.Content(state: state, title: state.title(),
-                                       detail: state.detail(instruction: instruction), words: today)
-        Button {
-            model.screen = state == .meeting || state == .savingMeeting ? .meetings : .dictation
-            model.openMainWindow?()
-            NSApp.activate(ignoringOtherApps: true)
-        } label: {
-            if let image = MenuCard.image(content) {
-                // Inside text, as macOS 27 hides a menu item's image and the card was blank.
-                Text(Image(nsImage: image))
-            } else {
-                Text("\(content.title) \(content.detail)")
-            }
-        }
-        .accessibilityLabel(content.spoken)
-    }
-
-    /// "Hold fn and talk", with whatever the key is.
-    private var instruction: String {
-        let holds = model.dictationShortcut.usesFunctionKey || model.dictationCaptureBehavior == .hold
-        return "\(holds ? "Hold" : "Press") \(model.dictationShortcut.label) and talk"
-    }
-
-    private var microphoneName: String {
-        guard let id = model.audio.selectedDeviceID else { return "System default" }
-        return model.audio.devices.first { $0.id == id }?.name ?? "System default"
-    }
-
-    private var languageName: String {
-        DictationLanguage.onDevice.first { $0.identifier == model.dictationLanguage }?.name ?? model.dictationLanguage
     }
 }

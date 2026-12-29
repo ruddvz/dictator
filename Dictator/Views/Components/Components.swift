@@ -160,7 +160,7 @@ struct PageSection<Trailing: View, Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.sectionTitleGap) {
-            SectionTitle(title, subtitle: subtitle) { trailing }
+            SectionTitle(title, subtitle: subtitle) { trailing }.findable(title)
             VStack(alignment: .leading, spacing: Theme.stackGap) { content }
         }
     }
@@ -228,7 +228,8 @@ struct SelectableCard<Footer: View>: View {
                         .foregroundStyle(Theme.ink)
                         .lineLimit(1)
                     Spacer(minLength: 0)
-                    Glyph(.checkCircle, size: Theme.iconM)
+                    Glyph(.checkCircle, size: Theme.iconL, active: true)
+                        .symbolRenderingMode(.monochrome)
                         .foregroundStyle(Theme.signal)
                         .opacity(isSelected ? 1 : 0)
                         .scaleEffect(isSelected ? 1 : 0.6)
@@ -294,7 +295,7 @@ struct SettingsGroup<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.s1) {
             if let title {
-                SectionTitle(title)
+                SectionTitle(title).findable(title)
             }
             VStack(alignment: .leading, spacing: 0) { content }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -307,6 +308,33 @@ struct SettingsGroup<Content: View>: View {
             }
         }
         .reveal(1)
+    }
+}
+
+extension EnvironmentValues {
+    /// The setting a search just opened, by its title.
+    @Entry var foundSetting: String? = nil
+}
+
+extension View {
+    /// A place search can land on: the page scrolls to it and it lights up for a moment.
+    func findable(_ title: String) -> some View { modifier(Findable(title: title)) }
+}
+
+private struct Findable: ViewModifier {
+    @Environment(\.foundSetting) private var found
+    var title: String
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous)
+                    .fill(Theme.signalSoft)
+                    .padding(.horizontal, -Theme.rowPaddingH)
+                    .opacity(found == title ? 1 : 0)
+                    .animation(Theme.gentle, value: found == title)
+            }
+            .id(title)
     }
 }
 
@@ -352,6 +380,7 @@ struct SettingsRow<Control: View>: View {
         }
         .padding(.vertical, Theme.rowPaddingV)
         .frame(minHeight: Theme.rowMinHeight)
+        .findable(title)
         .overlay(alignment: .top) { RowDivider() }
     }
 }
@@ -389,6 +418,8 @@ struct ListGroup<Content: View>: View {
 /// One list row with a hover fill and hover-revealed trailing actions.
 struct ListRow<Leading: View, Actions: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Stands at the right edge at rest, where the actions come in: a length, say.
+    var note: String? = nil
     @ViewBuilder var leading: Leading
     @ViewBuilder var actions: Actions
     @State private var hovering = false
@@ -400,10 +431,19 @@ struct ListRow<Leading: View, Actions: View>: View {
         HStack(alignment: .center, spacing: Theme.s3) {
             leading
             Spacer(minLength: Theme.s2)
-            HStack(spacing: Theme.s0) { actions }
-                .focused($actionsFocused)
-                .opacity(showsActions ? 1 : 0)
-                .offset(x: showsActions || reduceMotion ? 0 : Theme.s2)
+            ZStack(alignment: .trailing) {
+                if let note {
+                    Text(note)
+                        .font(.hkCaption.monospacedDigit())
+                        .foregroundStyle(Theme.ink3)
+                        .fixedSize()
+                        .opacity(showsActions ? 0 : 1)
+                }
+                HStack(spacing: Theme.s0) { actions }
+                    .focused($actionsFocused)
+                    .opacity(showsActions ? 1 : 0)
+                    .offset(x: showsActions || reduceMotion ? 0 : Theme.s2)
+            }
         }
         .padding(.vertical, Theme.s3)
         .frame(minHeight: Theme.listRow)
@@ -420,6 +460,8 @@ struct MenuPicker<Value: Hashable>: View {
     @Binding var selection: Value
     var options: [(value: Value, title: String)]
     var width: CGFloat = Theme.menuWidth
+    /// The stage's smoked glass instead of a control lifted off paper.
+    var isOnStage = false
     @State private var hovering = false
 
     var body: some View {
@@ -433,7 +475,7 @@ struct MenuPicker<Value: Hashable>: View {
             }
         } label: {
             MenuPickerLabel(title: options.first(where: { $0.value == selection })?.title ?? "Choose",
-                            width: width, hovering: hovering)
+                            width: width, hovering: hovering, isOnStage: isOnStage)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -451,8 +493,11 @@ struct MenuPickerLabel: View {
     /// Fixed width; nil grows to fit the title, never narrower than a menu.
     var width: CGFloat? = Theme.menuWidth
     var hovering = false
+    var isOnStage = false
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: isOnStage ? Theme.stageControlRadius : Theme.controlRadius,
+                                     style: .continuous)
         HStack(spacing: Theme.s2) {
             if let icon {
                 Glyph(icon).hushIconSize(Theme.iconM).foregroundStyle(Theme.ink2)
@@ -467,11 +512,17 @@ struct MenuPickerLabel: View {
         .font(.hkControl)
         .foregroundStyle(Theme.ink)
         .padding(.horizontal, Theme.s3)
-        .frame(width: width, height: Theme.controlHeight)
+        .frame(width: width, height: isOnStage ? Theme.stageButton : Theme.controlHeight)
         .frame(minWidth: width == nil ? Theme.menuWidth : nil)
-        .background { LiftedShape(radius: Theme.controlRadius, isControl: true) }
-        .overlay(RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous)
-            .strokeBorder(hovering ? Theme.fieldEdgeHover : Theme.hairline, lineWidth: Theme.hairlineWidth))
+        .background {
+            if isOnStage {
+                shape.fill(hovering ? Theme.stageGhostHover : Theme.stageGhost)
+            } else {
+                LiftedShape(radius: Theme.controlRadius, isControl: true)
+            }
+        }
+        .overlay(shape.strokeBorder(isOnStage ? Theme.stageGhostEdge : hovering ? Theme.fieldEdgeHover : Theme.hairline,
+                                    lineWidth: Theme.hairlineWidth))
         .contentShape(Rectangle())
     }
 }
@@ -1236,7 +1287,7 @@ struct SearchField: View {
         .padding(.horizontal, Theme.s3)
         .frame(height: isOnStage ? Theme.stageButton : Theme.fieldHeight)
         .background(isOnStage ? Theme.stageGhost : Theme.card, in: shape)
-        .overlay(shape.strokeBorder(isOnStage ? (focused ? Theme.heroGlow : Theme.stageRule)
+        .overlay(shape.strokeBorder(isOnStage ? (focused ? Theme.heroGlow : Theme.stageGhostEdge)
                                         : focused ? Theme.signalEdge : Theme.hairline,
                                     lineWidth: Theme.hairlineWidth))
         .animation(Theme.fade, value: focused)

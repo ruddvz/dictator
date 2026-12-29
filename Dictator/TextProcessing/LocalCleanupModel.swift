@@ -314,7 +314,7 @@ enum ModelDownloadError: LocalizedError {
         switch self {
         case .httpStatus(let status): "The server answered \(status)."
         case .wrongSize: "The file is the wrong size."
-        case .checksumMismatch: "The file didn't match its checksum."
+        case .checksumMismatch: "The file didn’t match its checksum."
         }
     }
 }

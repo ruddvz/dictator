@@ -118,6 +118,12 @@ enum DictationRecovery {
                         canRetry: true, canPasteAgain: false)
     }
 
+    static func stoppedBeforeTyping() -> DictationNotice {
+        DictationNotice(kind: .review, message: "Not typed",
+                        detail: "You pressed Esc, so nothing was typed. The words are kept if you want them after all.",
+                        canRetry: false, canPasteAgain: false)
+    }
+
     static func reviewBeforeInsertion(confidence: Float?, peakLevel: Float) -> DictationNotice {
         // The numbers stay out of the message; they're in the log for diagnosis.
         _ = (confidence, peakLevel)

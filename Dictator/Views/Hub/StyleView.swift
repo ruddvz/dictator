@@ -69,7 +69,7 @@ struct StyleView: View {
 
     var body: some View {
         HubPage(.style) {
-            StageHeader("Style", subtitle: "You do the talking. Choose how strictly it is edited, and how it sounds in each app.")
+            StageHeader("Style", subtitle: "You do the talking. Choose how strictly it is edited, app by app.")
         } content: {
             SheetScroll {
                 cleanup.reveal(1)
@@ -91,16 +91,14 @@ struct StyleView: View {
                 : AnyLayout(HStackLayout(alignment: .top, spacing: Theme.splitGap))
             layout {
                 CleanupProof(level: currentCleanupLevel,
-                             hasAI: currentCleanupLevel == .polished || DictationSmartCleanup.isAvailable)
+                             hasAI: currentCleanupLevel == .polished || DictationSmartCleanup.isAvailable,
+                             note: (isCustom ? "One of these rules is switched off in Settings › Cleanup. " : "")
+                                 + "Your raw transcript stays in History, whichever you choose.")
                 CleanupTrack(level: currentCleanupLevel, isPolishAvailable: DictationSmartCleanup.isAvailable,
                              choose: setCleanupLevel)
                     .frame(width: isNarrow ? nil : Theme.railWidth + Theme.s6)
             }
             if !DictationSmartCleanup.hasAppleIntelligence { localModelRow }
-            Text((isCustom ? "One of these rules is switched off in Settings › Cleanup. " : "")
-                 + "Your raw transcript stays in History, whichever you choose.")
-                .font(.hkCaption)
-                .foregroundStyle(Theme.ink3)
         }
     }
 
@@ -186,7 +184,7 @@ private struct ToneRow: View {
     }
 
     private var sample: some View {
-        Text("“\(tone.apply(to: context.sample))”")
+        Text("“\(tone.apply(to: context.sample).replacingOccurrences(of: "'", with: "’"))”")
             .font(.hkDisplayS)
             .lineSpacing(Theme.leading)
             .foregroundStyle(Theme.ink)

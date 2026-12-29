@@ -10,7 +10,7 @@ struct InsightsView: View {
 
     var body: some View {
         HubPage(.insights) {
-            headline.reveal(0)
+            headline
         } content: {
             SheetScroll {
                 yearSection.reveal(1)
@@ -37,40 +37,35 @@ struct InsightsView: View {
 
     /// The number itself is the page's title.
     private var headline: some View {
-        HStack(alignment: .bottom, spacing: Theme.s5) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Insights")
-                    .font(.hkCallout.weight(.medium))
-                    .foregroundStyle(Theme.stageInk2)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("page.header")
+        StageHeader(subtitle: summaryLine) {
+            Group {
                 if ledger.totalWords == 0 {
                     Text("Not a word yet.")
-                        .font(.hkStageLine)
-                        .tracking(-1.8)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                        .padding(.vertical, Theme.s3)
                 } else {
-                    HStack(alignment: .firstTextBaseline, spacing: Theme.s4) {
-                        CountingNumber(value: ledger.totalWords, delay: 0.15)
-                            .font(.hkFigureHero)
-                            .tracking(-5)
-                        Text(ledger.totalWords == 1 ? "word" : "words")
-                            .font(.hkPageTitle)
-                            .tracking(-1)
+                    // Short of room, the figure stays and the sentence around it goes.
+                    ViewThatFits(in: .horizontal) {
+                        count(before: "You’ve said")
+                        count(before: nil)
                     }
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.4)
                 }
-                Text(summaryLine)
-                    .font(.hkCallout)
-                    .foregroundStyle(Theme.stageInk2)
-                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 0)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(ledger.totalWords == 0 ? "Insights. Not a word yet."
+                                : "Insights. You’ve said \(ledger.totalWords.formatted()) words.")
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("page.header")
+        } actions: {
             if ledger.totalWords > 0 { standing }
         }
+    }
+
+    private func count(before: String?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.headline * 0.24) {
+            if let before { Text(before) }
+            CountingNumber(value: ledger.totalWords, delay: 0.15)
+            Text(ledger.totalWords == 1 ? "word." : "words.")
+        }
+        .fixedSize()
     }
 
     /// Your rank, and how far the next one is.
@@ -108,7 +103,7 @@ struct InsightsView: View {
         guard let saved = VoiceProfile.timeSavedFigure(minutes: VoiceProfile.minutesSaved(ledger: ledger)) else {
             return bookComparison
         }
-        return bookComparison + " About \(saved) saved over typing."
+        return bookComparison + " You’ve saved \(saved) of typing."
     }
 
     private var bookComparison: String {
@@ -116,10 +111,10 @@ struct InsightsView: View {
         let books = Double(words) / Double(UsageLedger.wordsPerBook)
         if books >= 1 {
             let figure = books.formatted(.number.precision(.fractionLength(0...1)))
-            return figure == "1" ? "That's about a novel's worth." : "That's about \(figure) novels' worth."
+            return figure == "1" ? "That’s about a novel’s worth." : "That’s about \(figure) novels’ worth."
         }
         let pages = words / 300
-        return pages >= 1 ? "That's about \(pages) page\(pages == 1 ? "" : "s") of a novel." : "Your first page is on its way."
+        return pages >= 1 ? "That’s about \(pages) page\(pages == 1 ? "" : "s") of a novel." : "Your first page is on its way."
     }
 
     // MARK: Year
@@ -436,7 +431,7 @@ private struct VoiceProfileSection: View {
                 headline("“\(phrase.text)”", detail: "In \(phrase.count) of your last \(profile.historyCount) dictations.")
             } else {
                 headline("Nothing repeats yet",
-                         detail: "A phrase shows here once it's in \(VoiceProfile.minimumPhraseDictations) dictations.")
+                         detail: "A phrase shows here once it’s in \(VoiceProfile.minimumPhraseDictations) dictations.")
             }
         }
     }

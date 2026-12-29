@@ -3,7 +3,8 @@ import SwiftUI
 // The hub's frame. The window is one dark stage, with one silk running across the whole of it that
 // answers your voice on every page. What you do stands on the stage, in the band at the top. What
 // you said is written on a single sheet of paper laid over it. The sheet belongs to the window, not
-// to the page, so moving between pages slides its edge up or down and the words change on it.
+// to the page: its edge and the title above it stand in the same place on every page, and only the
+// words change.
 
 // MARK: - Window
 
@@ -19,31 +20,12 @@ extension EnvironmentValues {
     }
 }
 
-/// How far down the window the sheet starts.
+/// How far down the window the sheet starts: the same on every page. The lab keeps its titles on
+/// paper, so there it starts under the toolbar.
 enum HubBand {
-    static func height(for screen: AppModel.Screen, isRecording: Bool = false, windowHeight: CGFloat) -> CGFloat {
-        let full: CGFloat = switch screen {
-        case .dictation: Theme.bandHome
-        case .insights: Theme.bandInsights
-        case .files: Theme.bandFiles
-        case .meetings: isRecording ? Theme.bandRecording : Theme.bandShort
-        case .style, .transforms, .personalization, .settings: Theme.bandShort
-        // The lab keeps its titles on paper.
-        case .setup, .train, .evaluate, .use: Theme.toolbarHeight
-        }
-        guard full > Theme.bandShort else { return full }
-        return max(Theme.bandShort, min(full, (windowHeight * Theme.bandShare).rounded()))
+    static func height(for screen: AppModel.Screen) -> CGFloat {
+        ContentView.labScreens.contains(screen) ? Theme.toolbarHeight : Theme.band
     }
-}
-
-/// What moves the sheet's edge, so the edge and the words on it move as one.
-private struct BandState: Equatable {
-    var screen: AppModel.Screen
-    var isRecording: Bool
-}
-
-private extension AppModel {
-    var bandState: BandState { BandState(screen: screen, isRecording: meetingNotes.isCapturing) }
 }
 
 /// The sheet's outline: two round corners at the top, running off the bottom of the window.
@@ -58,10 +40,9 @@ struct SheetShape: Shape {
 /// The empty sheet. It outlives the pages, so its edge can slide between them.
 struct HubSheet: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.hubWindow) private var window
 
     var body: some View {
-        let state = model.bandState
+        let height = HubBand.height(for: model.screen)
         SheetShape()
             .fill(Theme.sheet)
             .shadow(color: Theme.sheetShadow, radius: 22, y: -8)
@@ -71,8 +52,8 @@ struct HubSheet: View {
                                                    startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.06)),
                                     lineWidth: Theme.hairlineWidth)
             }
-            .padding(.top, HubBand.height(for: state.screen, isRecording: state.isRecording, windowHeight: window.height))
-            .animation(Theme.gentle, value: state)
+            .padding(.top, height)
+            .animation(Theme.gentle, value: height)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -133,8 +114,6 @@ private struct VoiceLevel<Content: View>: View {
 
 /// One hub page: what stands on the stage, and what is written on the sheet below it.
 struct HubPage<Header: View, Content: View>: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.hubWindow) private var window
     /// Its own screen, not the model's: a page on its way out keeps its place while it fades.
     var screen: AppModel.Screen
     /// The page is split down the sheet, so its words start at the edge in a wide window too.
@@ -151,56 +130,61 @@ struct HubPage<Header: View, Content: View>: View {
     }
 
     var body: some View {
-        let isRecording = model.meetingNotes.isCapturing
         VStack(spacing: 0) {
             header
                 .frame(maxWidth: fillsWidth ? .infinity : Theme.homeWidth, alignment: .leading)
                 .padding(.horizontal, Theme.pageGutter)
                 .padding(.bottom, Theme.bandFoot)
-                .frame(maxWidth: .infinity)
-                .frame(height: HubBand.height(for: screen, isRecording: isRecording,
-                                              windowHeight: window.height),
-                       alignment: .bottom)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: HubBand.height(for: screen), alignment: .bottom)
                 .foregroundStyle(Theme.stageInk)
                 .environment(\.colorScheme, .dark)
             content
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                // From the title's own edge, so a wide window doesn't move the words sideways either.
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .clipShape(SheetShape())
         }
-        .animation(Theme.gentle, value: isRecording)
     }
 }
 
-/// A page's title on the stage, with its actions at the right, on the same foot.
-struct StageHeader<Actions: View>: View {
-    var title: String
+/// The top of every page: its title on the stage, one line under it, and its actions at the right,
+/// all on the same foot. Both lines keep their height whatever is in them, so no title stands
+/// higher or lower than the last page's.
+struct StageHeader<Title: View, Actions: View>: View {
     var subtitle: String
-    @ViewBuilder var actions: Actions
+    /// The line under the title is something going wrong.
+    var isAlert: Bool
+    var title: Title
+    var actions: Actions
 
-    init(_ title: String, subtitle: String, @ViewBuilder actions: () -> Actions) {
-        self.title = title
+    init(subtitle: String, isAlert: Bool = false, @ViewBuilder title: () -> Title, @ViewBuilder actions: () -> Actions) {
         self.subtitle = subtitle
+        self.isAlert = isAlert
+        self.title = title()
         self.actions = actions()
     }
 
     var body: some View {
         HStack(alignment: .bottom, spacing: Theme.s5) {
             VStack(alignment: .leading, spacing: Theme.s2) {
-                Text(title)
+                title
                     .font(.hkPageTitle)
                     .tracking(-1.4)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("page.header")
+                    .minimumScaleFactor(0.6)
+                    .frame(height: Theme.stageTitle, alignment: .leading)
                 Text(subtitle)
                     .font(.hkCallout)
-                    .foregroundStyle(Theme.stageInk2)
-                    .lineLimit(2)
-                    .frame(maxWidth: Theme.readingWidth, alignment: .leading)
+                    .foregroundStyle(isAlert ? Theme.stageAlert : Theme.stageInk2)
+                    .lineLimit(isAlert ? 2 : 1)
+                    .minimumScaleFactor(0.85)
+                    .contentTransition(.opacity)
+                    .help(subtitle)
+                    // An alert may need a second line. It runs into the foot, so the title stays put.
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(height: Theme.stageSubtitle, alignment: .top)
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: Theme.controlGap) { actions }
                 .fixedSize()
         }
@@ -208,9 +192,28 @@ struct StageHeader<Actions: View>: View {
     }
 }
 
-extension StageHeader where Actions == EmptyView {
+extension StageHeader where Title == StageTitle {
+    init(_ title: String, subtitle: String, isAlert: Bool = false, @ViewBuilder actions: () -> Actions) {
+        self.init(subtitle: subtitle, isAlert: isAlert, title: { StageTitle(text: title) }, actions: actions)
+    }
+}
+
+extension StageHeader where Title == StageTitle, Actions == EmptyView {
     init(_ title: String, subtitle: String) {
         self.init(title, subtitle: subtitle) { EmptyView() }
+    }
+}
+
+/// A page title that is plain words.
+struct StageTitle: View {
+    var text: String
+
+    var body: some View {
+        Text(text)
+            .truncationMode(.middle)
+            .contentTransition(.opacity)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("page.header")
     }
 }
 
@@ -228,7 +231,7 @@ struct SheetScroll<Content: View>: View {
                 .padding(.horizontal, Theme.pageGutter)
                 .padding(.top, Theme.sheetTop)
                 .padding(.bottom, Theme.s7)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .id(top ?? "sheet")
         }
         .scrollIndicators(.automatic)

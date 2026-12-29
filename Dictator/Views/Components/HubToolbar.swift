@@ -190,7 +190,7 @@ struct ToolbarButtonStyle: ButtonStyle {
             .hushIconSize(Theme.iconL)
             .hushIconHover(hovering)
             .frame(width: Theme.toolbarButton, height: Theme.toolbarButton)
-            .background(hovering || active ? Theme.stageGhost : .clear,
+            .background(hovering || active ? Theme.stageRule : .clear,
                         in: RoundedRectangle(cornerRadius: Theme.r3, style: .continuous))
             .contentShape(Rectangle())
             .scaleEffect(Theme.pressed(configuration.isPressed, scale: 0.9, reduceMotion: reduceMotion))
@@ -296,7 +296,7 @@ struct Notice: Identifiable {
         }
         if model.dictationHistoryArchiveUnreadable {
             notices.append(Notice(id: "archive", kind: .attention, icon: .folder,
-                                  title: "Saved history couldn't be read",
+                                  title: "Saved history couldn’t be read",
                                   detail: "New dictations still work. Review the archive on Home.",
                                   action: "Show me") { $0.screen = .dictation })
         }
@@ -313,7 +313,7 @@ struct Notice: Identifiable {
         if streak >= 2 {
             notices.append(Notice(id: "streak", kind: .milestone, icon: .flame,
                                   title: "\(streak)-day streak",
-                                  detail: "You've dictated every day since \(Self.streakStart(streak))."))
+                                  detail: "You’ve dictated every day since \(Self.streakStart(streak))."))
         }
         if let milestone = [100_000, 50_000, 25_000, 10_000, 5_000, 1_000].first(where: { ledger.totalWords >= $0 }) {
             notices.append(Notice(id: "words", kind: .milestone, icon: .sparkle,

@@ -11,7 +11,7 @@ struct DictationView: View {
 
     var body: some View {
         HubPage(.dictation) {
-            HomeStage(holds: holds, hasProblem: problem != nil).reveal(0)
+            HomeStage(holds: holds)
         } content: {
             ScrollViewReader { proxy in
                 SheetScroll(top: Self.top) {
@@ -468,14 +468,11 @@ private struct DayCount: View {
     }
 }
 
-/// Home's band: how to dictate, in Dictator's serif voice, with the key itself set into the
-/// sentence. While you dictate the line says what is happening, and the window's silk opens with
-/// your voice behind it.
+/// Home's title: how to dictate, with the key itself set into the sentence. While you dictate the
+/// line says what is happening, and the window's silk opens with your voice behind it.
 struct HomeStage: View {
     @Environment(AppModel.self) private var model
     var holds: Bool
-    /// Something stops dictation from working; the notice on the sheet says what.
-    var hasProblem = false
 
     private enum Phase: Equatable { case rest, waiting, live, working }
 
@@ -484,15 +481,6 @@ struct HomeStage: View {
         if model.isStartingDictation || model.isStartingSelectedTextEdit { return .waiting }
         if model.isFinalizingDictation || model.transcriber.isFinalizing || model.isFinalizingSelectedTextEdit { return .working }
         return .rest
-    }
-
-    private var status: String {
-        switch phase {
-        case .live: "Listening on this Mac"
-        case .waiting: "One moment"
-        case .working: "Almost there"
-        case .rest: Self.greeting() + (hasProblem ? "." : ". \(Wording.today())")
-        }
     }
 
     private var line: String {
@@ -518,32 +506,9 @@ struct HomeStage: View {
         }
     }
 
-    /// "Good morning", from the clock on this Mac.
-    static func greeting(now: Date = Date(), calendar: Calendar = .current) -> String {
-        switch calendar.component(.hour, from: now) {
-        case 5..<12: "Good morning"
-        case 12..<17: "Good afternoon"
-        default: "Good evening"
-        }
-    }
-
     var body: some View {
-        HStack(alignment: .bottom, spacing: Theme.s5) {
-            VStack(alignment: .leading, spacing: 0) {
-                StageStatus(text: status, isLit: !hasProblem || phase != .rest)
-                headline
-                    .padding(.top, Theme.s4)
-                    .padding(.bottom, Theme.s3)
-                Text(detail)
-                    .font(.hkCallout)
-                    .foregroundStyle(Theme.stageInk2)
-                    .contentTransition(.opacity)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-            recordButton
-        }
-        .animation(Theme.gentle, value: phase)
+        StageHeader(subtitle: detail) { headline } actions: { recordButton }
+            .animation(Theme.gentle, value: phase)
     }
 
     // MARK: Headline
@@ -556,19 +521,12 @@ struct HomeStage: View {
                 ViewThatFits(in: .horizontal) {
                     sentence(size: Theme.headline)
                     sentence(size: Theme.headline * 0.82)
-                    sentence(size: Theme.headline * 0.66)
-                    sentence(size: Theme.headline * 0.48)
+                    sentence(size: Theme.headline * 0.64)
                 }
             } else {
-                Text(line)
-                    .font(.display(Theme.headline))
-                    .tracking(-Theme.headline * 0.024)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .contentTransition(.opacity)
+                Text(line).contentTransition(.opacity)
             }
         }
-        .frame(height: Theme.headline * 1.2, alignment: .leading) // whatever size fits, nothing below moves
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(line)
         .accessibilityAddTraits([.isHeader, .updatesFrequently])

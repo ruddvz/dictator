@@ -9,6 +9,8 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage("settingsSection") private var section: Section = .dictation
     @State private var query = ""
+    /// The setting a search opened, until it has been seen.
+    @State private var found: String?
 
     /// Short sections, so none scrolls for screens. "General" was split into the first five;
     /// a saved "General" falls back to Dictation.
@@ -57,7 +59,7 @@ struct SettingsView: View {
                     .frame(width: Theme.settingsNavWidth)
                     .padding(.top, Theme.sheetTop)
                     .padding(.trailing, Theme.splitGap - Theme.pageGutter)
-                ScrollView {
+                ScrollViewReader { scroll in ScrollView {
                     VStack(alignment: .leading, spacing: Theme.s6) {
                         if isSearching {
                             SettingsResults(query: query, open: open)
@@ -87,9 +89,19 @@ struct SettingsView: View {
                         removal: .opacity.animation(.easeOut(duration: Motion.exit))))
                 }
                 .scrollIndicators(.automatic)
+                .environment(\.foundSetting, found)
+                .task(id: found) {
+                    guard let title = found else { return }
+                    // Once the section has taken the results' place.
+                    try? await Task.sleep(for: .seconds(Motion.exit + 0.1))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(Theme.reducesMotion ? nil : Theme.gentle) { scroll.scrollTo(title, anchor: .center) }
+                    try? await Task.sleep(for: .seconds(1.8))
+                    if !Task.isCancelled { found = nil }
+                } }
             }
             .padding(.leading, Theme.pageGutter)
-            .frame(maxWidth: Theme.homeWidth + 2 * Theme.pageGutter)
+            .frame(maxWidth: Theme.homeWidth + 2 * Theme.pageGutter, alignment: .leading)
             .animation(Theme.snappy, value: section)
             .animation(Theme.snappy, value: isSearching)
         }
@@ -100,6 +112,7 @@ struct SettingsView: View {
     private func open(_ entry: SettingsIndex.Entry) {
         section = entry.section
         query = ""
+        found = entry.title
     }
 }
 
@@ -196,10 +209,11 @@ private struct DictationSettings: View {
             HStack(alignment: .center, spacing: Theme.s3) {
                 VStack(alignment: .leading, spacing: Theme.s0) {
                     Text("Preferred microphones")
-                        .font(.hkBody)
+                        .font(.hkRowTitle)
+                        .findable("Preferred microphones")
                     Text("Used in order when Microphone is set to System default.")
-                        .font(.hkCaption)
-                        .foregroundStyle(Theme.ink3)
+                        .font(.hkCallout)
+                        .foregroundStyle(Theme.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
@@ -453,7 +467,7 @@ private struct SystemSettings: View {
                 RowToggle(isOn: $model.mutesAudioWhileDictating, label: "Mute audio while dictating")
             }
             if model.mutesAudioWhileDictating {
-                SettingsRow(title: "While dictating",
+                SettingsRow(title: "How quiet",
                             detail: "Silence playback completely, or lower volume to 15%.") {
                     MenuPicker(selection: $model.audioDuckingMode,
                                options: AudioDuckingMode.allCases.map { ($0, $0.rawValue) })

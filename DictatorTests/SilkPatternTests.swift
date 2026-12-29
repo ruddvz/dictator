@@ -82,17 +82,4 @@ final class SilkPatternTests: XCTestCase {
         XCTAssertEqual(SilkView.energy(level: 4), 1)
         XCTAssertGreaterThan(SilkView.energy(level: 0.1), 0.2)
     }
-
-    func testHomeGreetsByTheClock() throws {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
-        func greeting(_ hour: Int) throws -> String {
-            let date = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 5, day: 4, hour: hour)))
-            return HomeStage.greeting(now: date, calendar: calendar)
-        }
-        XCTAssertEqual(try greeting(4), "Good evening")
-        XCTAssertEqual(try greeting(5), "Good morning")
-        XCTAssertEqual(try greeting(12), "Good afternoon")
-        XCTAssertEqual(try greeting(17), "Good evening")
-    }
 }

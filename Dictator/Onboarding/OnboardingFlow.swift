@@ -187,8 +187,9 @@ enum OnboardingPermission: CaseIterable, Identifiable, Sendable {
         }
     }
 
-    static func allGranted(_ statuses: [OnboardingPermission: Status]) -> Bool {
-        allCases.allSatisfy { statuses[$0] == .granted }
+    /// `needsSpeech` is false when a downloaded engine does the listening.
+    static func allGranted(_ statuses: [OnboardingPermission: Status], needsSpeech: Bool = true) -> Bool {
+        allCases.allSatisfy { statuses[$0] == .granted || ($0 == .speechRecognition && !needsSpeech) }
     }
 }
 

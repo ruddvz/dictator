@@ -1,5 +1,14 @@
 # Dictator progress
 
+## Written, NOT built or seen: one title height, menu card, small fixes (2026-12-29)
+
+- Every hub page has the same band (176 pt) and the same `StageHeader`. Home lost its greeting and daily line, and "Hold fn and talk." is its title. Insights, Files and a running meeting were cut down to fit. Rules: `docs/DESIGN_SYSTEM.md` › The bands.
+- The menu bar menu is now an `NSMenu` run by `MenuBarController.swift` instead of SwiftUI's `MenuBarExtra`, so the card fills the menu's width. It names the real engine, and opens the window after a login launch.
+- Esc after the key is up keeps the words but doesn't type them (`AppModel.stopBeforeTyping()`). Esc while holding offers Undo. The insertion code itself was not touched.
+- Settings search scrolls to the setting. Setup doesn't need Speech Recognition for Parakeet or Whisper. Readable ghost buttons on the silk, calmer icons, shorter subtitles.
+- Checked on Linux only: the app code type checks against stand-ins for Apple's frameworks, and the tests parse. NOT done: a build, the unit tests, and anything live. The README pictures still show the old, taller headers.
+- Next: `docs/CHECK_ON_MAC.md` on the Mac, starting with "New since the last check".
+
 ## Completed: README and changelog cover the merged features (2026-12-28)
 
 - Added what came in with the merge: Whisper dictation, spoken lists and paragraphs, the file queue, speaker labels, microphone order, lowering audio, and transcribing the latest dictation again. Each was checked against the code, not in the running app.

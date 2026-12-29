@@ -165,7 +165,7 @@ struct MeetingResultCard: View {
                 Text("Picked from the transcript")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(Theme.ink3)
-                    .help("Apple Intelligence isn't available, so these lines come straight from what was said.")
+                    .help("Apple Intelligence isn’t available, so these lines come straight from what was said.")
             }
             Spacer(minLength: 0)
             Button {

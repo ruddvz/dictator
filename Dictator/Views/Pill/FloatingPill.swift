@@ -60,6 +60,7 @@ final class FloatingPillController {
             _ = model.audio.isRunning
             _ = model.audio.isStarting
             _ = model.isStartingDictation
+            _ = model.isFinalizingDictation
             _ = model.meetingNotes.resultNoteID
             _ = model.meetingNotes.notice
         } onChange: { [weak self] in
@@ -76,10 +77,12 @@ final class FloatingPillController {
         model.showsFloatingPill ? show() : hide()
         let meetingCardIsUp = model.meetingNotes.resultNoteID != nil || model.meetingNotes.notice != nil
         let cardIsUp = model.showsFloatingPill && (model.showsFinishedTranscript || meetingCardIsUp)
-        cardIsUp || model.audio.isRunning || model.isStartingDictation ? watchEscape() : stopWatchingEscape()
+        cardIsUp || model.audio.isRunning || model.isStartingDictation || model.canStopBeforeTyping
+            ? watchEscape() : stopWatchingEscape()
     }
 
-    /// Esc cancels a dictation that is listening (nothing is typed) and closes the finished
+    /// Esc cancels a dictation that is listening, or keeps one that is being written from being
+    /// typed (nothing is typed either way), and closes the finished
     /// transcript card. The panel never takes key focus, so watch the key in other apps (needs
     /// the Accessibility access fn already uses) and in Dictator. Idea from amirrsyed/hushkey (MIT).
     private func watchEscape() {
@@ -89,6 +92,7 @@ final class FloatingPillController {
             Task { @MainActor in
                 guard let model = self?.model else { return }
                 if model.isStartingDictation || model.audio.isRunning { model.cancelDictation(offersUndo: true) }
+                else if model.canStopBeforeTyping { model.stopBeforeTyping() }
                 else if model.showsFinishedTranscript { model.dismissFinishedTranscript() }
                 // Esc never stops a meeting; it only closes the meeting's cards.
                 else if model.meetingNotes.notice != nil { model.meetingNotes.dismissNotice() }

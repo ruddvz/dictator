@@ -24,19 +24,13 @@ final class HubPresentationTests: XCTestCase {
         XCTAssertFalse(DictationView.dayTitle(try day(2026, 6, 1), now: later, calendar: calendar).contains("2026"))
     }
 
-    func testTheSheetLeavesRoomToWorkInTheSmallestWindow() {
+    /// The title and the sheet's edge never move between pages.
+    func testTheSheetStartsAtTheSameHeightOnEveryPage() {
         for screen in ContentView.mainScreens + [.settings] {
-            for isRecording in [false, true] {
-                let small = HubBand.height(for: screen, isRecording: isRecording, windowHeight: 680)
-                let large = HubBand.height(for: screen, isRecording: isRecording, windowHeight: 1_200)
-                XCTAssertLessThanOrEqual(small, 680 * Theme.bandShare + 1, "\(screen)")
-                XCTAssertGreaterThanOrEqual(small, Theme.bandShort, "\(screen)")
-                XCTAssertGreaterThanOrEqual(large, small, "\(screen)")
-            }
+            XCTAssertEqual(HubBand.height(for: screen), Theme.band, "\(screen)")
         }
-        XCTAssertEqual(HubBand.height(for: .dictation, windowHeight: 1_200), Theme.bandHome)
-        XCTAssertGreaterThan(HubBand.height(for: .meetings, isRecording: true, windowHeight: 900),
-                             HubBand.height(for: .meetings, windowHeight: 900))
+        // Room for the title, the line under it and its foot, clear of the toolbar.
+        XCTAssertGreaterThanOrEqual(Theme.band - Theme.toolbarHeight, Theme.stageTitle + Theme.s2 + Theme.stageSubtitle + Theme.bandFoot)
     }
 
     func testALongStreakNamesTheDateItBeganNotAWeekday() throws {

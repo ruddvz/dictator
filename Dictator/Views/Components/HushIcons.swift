@@ -11,7 +11,7 @@ enum HushIcon: String, CaseIterable, Identifiable {
     case chevronRight, chevronDown, arrowRight, arrowUpRight, arrowDownRight, download, share, refresh, insert
     case warning, info, sparkle, flame, globe, folder, document, mic, waveform, record, ring, shield
     case clock, window, list, tasks, shorten, grid, speaker, checkCircle, cursor
-    case mail, message, code, briefcase, quote, swap, minus
+    case mail, message, code, briefcase, quote, swap, minus, strike
 
     var id: String { rawValue }
 
@@ -22,7 +22,8 @@ enum HushIcon: String, CaseIterable, Identifiable {
         case .style: "textformat"
         case .transforms: "wand.and.stars"
         case .files, .document: "doc.text"
-        case .meetings: "person.2.wave.2"
+        // Two people and no waves: with them it is wider than the column of icons it stands in.
+        case .meetings: "person.2"
         case .vocabulary: "character.book.closed"
         case .settings: "gearshape"
         case .connect: "headphones"
@@ -82,6 +83,7 @@ enum HushIcon: String, CaseIterable, Identifiable {
         case .quote: "text.quote"
         case .swap: "arrow.left.arrow.right"
         case .minus: "minus"
+        case .strike: "strikethrough"
         }
     }
 
@@ -90,10 +92,9 @@ enum HushIcon: String, CaseIterable, Identifiable {
         switch self {
         case .dictation, .mic: "mic.fill"
         case .insights: "chart.bar.fill"
-        case .style: "textformat.size"
         case .transforms: "wand.and.stars.inverse"
         case .files, .document: "doc.text.fill"
-        case .meetings: "person.2.wave.2.fill"
+        case .meetings: "person.2.fill"
         case .vocabulary: "character.book.closed.fill"
         case .settings: "gearshape.fill"
         case .connect: "headphones.circle.fill"
@@ -148,7 +149,7 @@ enum HushIcon: String, CaseIterable, Identifiable {
             "dot.radiowaves.left.and.right": .waveform, "mic.badge.plus": .mic,
             "envelope": .mail, "bubble.left": .message, "bubble.left.and.bubble.right": .message,
             "chevron.left.forwardslash.chevron.right": .code, "briefcase": .briefcase, "text.quote": .quote,
-            "arrow.left.arrow.right": .swap, "list.bullet": .list, "minus": .minus, "waveform.badge.mic": .mic,
+            "arrow.left.arrow.right": .swap, "list.bullet": .list, "minus": .minus, "strikethrough": .strike, "waveform.badge.mic": .mic,
             "headphones.slash": .connect, "questionmark": .info, "text.badge.xmark": .close,
             "hand.raised.slash": .warning, "waveform.badge.plus": .waveform, "text.badge.plus": .document,
             "text.magnifyingglass": .search, "circle.dashed": .record, "checkmark.seal": .checkCircle,

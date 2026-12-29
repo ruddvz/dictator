@@ -224,7 +224,7 @@ final class ParakeetDictationEngine {
                 self?.finishWarmUp(model, loaded: true, failure: nil)
                 return true
             } catch {
-                self?.finishWarmUp(model, loaded: false, failure: "Parakeet couldn't load: \(error.localizedDescription) "
+                self?.finishWarmUp(model, loaded: false, failure: "Parakeet couldn’t load: \(error.localizedDescription) "
                     + "Remove the model and download it again.")
                 return false
             }
@@ -340,7 +340,7 @@ final class ParakeetDictationEngine {
         case .downloading(let completed, let files):
             downloadDetail = "Downloading \(percent)% of about \(total) · file \(min(completed + 1, files)) of \(files)"
         case .compiling:
-            downloadDetail = "Preparing the model for this Mac's Neural Engine…"
+            downloadDetail = "Preparing the model for this Mac’s Neural Engine…"
         }
     }
 

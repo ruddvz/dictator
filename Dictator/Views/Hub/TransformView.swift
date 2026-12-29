@@ -49,7 +49,7 @@ struct TransformView: View {
 
     var body: some View {
         HubPage(.transforms, fillsWidth: true) {
-            StageHeader("Transforms", subtitle: "You said it. Now say it better. You see the result before anything changes.") {
+            StageHeader("Transforms", subtitle: "You said it. Now say it better. Nothing changes until you say so.") {
                 Button("New transform", icon: .plus) {
                     styleEditorRequest = WritingStyleEditorRequest(preset: nil)
                 }
@@ -68,6 +68,8 @@ struct TransformView: View {
                     if !draft.isEmpty { result }
                     if model.canUndoLocalTransform { undoRow }
                     selectedTextEditCard
+                        .padding(.top, Theme.s5)
+                        .overlay(alignment: .top) { RowDivider() }
                     if !model.localTransformService.modelIsAvailable {
                         Label(model.localTransformService.availabilityMessage, icon: .info)
                             .font(.hkCaption)

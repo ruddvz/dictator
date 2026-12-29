@@ -16,6 +16,7 @@ enum SettingsIndex {
         Entry(title: "Language", section: .dictation, keywords: "speech english locale"),
         Entry(title: "Speech engine", section: .dictation, keywords: "parakeet apple model accuracy"),
         Entry(title: "Microphone", section: .dictation, keywords: "input device mic airpods"),
+        Entry(title: "Preferred microphones", section: .dictation, keywords: "input order priority airpods"),
         Entry(title: "Dictation bar", section: .dictation, keywords: "pill floating hide show"),
         Entry(title: "Bar at rest", section: .dictation, keywords: "pill idle hide"),
         Entry(title: "Sounds", section: .dictation, keywords: "cue audio volume"),
@@ -33,6 +34,7 @@ enum SettingsIndex {
         Entry(title: "Launch at login", section: .system, keywords: "startup open start"),
         Entry(title: "Always show in Dock", section: .system, keywords: "icon menu bar"),
         Entry(title: "Mute audio while dictating", section: .system, keywords: "music volume pause"),
+        Entry(title: "How quiet", section: .system, keywords: "lower duck volume music mute 15%"),
         Entry(title: "Theme", section: .appearance, keywords: "dark light mode colour color"),
         Entry(title: "Dictation bar style", section: .appearance,
               keywords: "pill look silk contour dictated line words og original classic black white monochrome colour color"),
@@ -41,6 +43,7 @@ enum SettingsIndex {
         Entry(title: "Type as you speak", section: .insertion, keywords: "live streaming"),
         Entry(title: "Keep recent dictations", section: .data, keywords: "history save privacy"),
         Entry(title: "Delete transcripts after", section: .data, keywords: "retention history privacy"),
+        Entry(title: "Session logs", section: .data, keywords: "diagnostics folder"),
         Entry(title: "Personal data backup", section: .data, keywords: "export import"),
         Entry(title: "Licenses and attribution", section: .about, keywords: "open source version notices"),
     ]
