@@ -28,6 +28,7 @@ A new look for everything you see, and a voice to match the name.
 
 **Better**
 
+- Installing from source stops if signing fails, instead of quietly installing a copy macOS no longer trusts.
 - The silk is drawn without taking every processor core at once.
 - Every page's title stands in the same place and the sheet starts at the same height, so nothing jumps when you change page.
 - A result in Settings search opens the section, scrolls to the setting and lights it up.

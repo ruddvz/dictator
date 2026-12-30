@@ -52,11 +52,20 @@ cp "$project_root/docs/licenses/LLAMA-CPP-MIT-LICENSE.txt" "$resources/"
 # Distribution builds should use a real Developer ID. DICTATOR_AD_HOC=1 skips the local identity
 # (used by make-dmg.sh so a shared build never depends on this Mac's certificate).
 identity="$(security find-identity -v -p codesigning 2>/dev/null | awk '/"Dictator Local Signing"/ { print $2; exit }')"
+# An identity that exists but cannot sign (keychain prompt refused, or nobody there to answer it)
+# stops the build. Falling back to ad-hoc would install an app macOS no longer trusts.
+sign_with() {
+  codesign --force --deep --sign "$1" --timestamp=none "$staged_app" && return 0
+  echo "Signing failed, so nothing was changed. Unlock the Mac, run this again, and choose Always Allow if macOS asks about the signing key." >&2
+  exit 1
+}
 signed=0
 if [[ -n "${DICTATOR_SIGNING_IDENTITY:-}" ]]; then
-  codesign --force --deep --sign "$DICTATOR_SIGNING_IDENTITY" --timestamp=none "$staged_app" && signed=1 || true
+  sign_with "$DICTATOR_SIGNING_IDENTITY"
+  signed=1
 elif [[ -n "$identity" && -z "${DICTATOR_AD_HOC:-}" ]]; then
-  codesign --force --deep --sign "$identity" --timestamp=none "$staged_app" 2>/dev/null && signed=1 || true
+  sign_with "$identity"
+  signed=1
 fi
 
 if [[ "$signed" -eq 0 ]]; then
