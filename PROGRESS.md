@@ -1,7 +1,8 @@
 # Dictator progress
 
-## On the Mac: 2.0.0 (build 293) checked on screen, voice checks still open (2026-12-30)
+## On the Mac: 2.0.0 (build 293) checked on screen, voice checks skipped (2026-12-30)
 
+- The owner skipped the voice checks, asked for GitHub to be brought up to date and started using this build. Merged into `main`, not released. If dictation misbehaves in an app, start with section 3 of `docs/CHECK_ON_MAC.md`.
 - Installed with `./Scripts/install.sh` after a backup. History, usage and transcript files are byte-identical to before. Signed with `Dictator Local Signing`; the setup tour shows microphone, Accessibility and Speech Recognition on.
 - Tests: 505 run, 10 skipped, 0 failures. The branch built without compile errors.
 - Fixed: a reinstall with an unanswered keychain prompt signed ad-hoc and installed it (now the build stops instead); the snapshot test run hung with every silk view drawing on every core; the snapshot test left sample settings on for later tests; at 980 wide the Insights and Meeting notes lines were cut off and four others shrank; the rank in Insights was faint over the silk. README pictures redrawn.
