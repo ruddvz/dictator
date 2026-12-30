@@ -41,31 +41,59 @@ final class MenuBarTests: XCTestCase {
     }
 
     @MainActor
-    func testImagesAreTemplatesAndTheCardSaysWhatItShows() throws {
+    func testImagesAreTemplatesAndTheCardSaysWhatItShows() {
         for state in MenuBarState.allCases { XCTAssertTrue(MenuBarIcon.image(state).isTemplate) }
         let content = MenuCard.Content(state: .ready, title: "Say the word.", detail: "Hold fn and talk", words: 1)
         XCTAssertEqual(content.spoken, "Say the word. Hold fn and talk 1 word today")
-        let image = try XCTUnwrap(MenuCard.image(content))
-        XCTAssertEqual(image.size.width, MenuCard.size.width, accuracy: 0.5)
-        XCTAssertEqual(image.size.height, MenuCard.size.height, accuracy: 0.5)
     }
 
-    /// macOS 27 hides menu item images, which left the card blank: the item must have room for it.
+    /// The card used to be a picture of fixed width, which stopped short of the right edge.
     @MainActor
-    func testTheCardTakesItsFullHeightInTheRealMenu() throws {
-        RunLoop.main.run(until: Date().addingTimeInterval(1))
-        let menus = NSApp.windows
-            .filter { $0.responds(to: NSSelectorFromString("statusItem")) }
-            .compactMap { ($0.value(forKey: "statusItem") as? NSStatusItem)?.menu }
-        guard let menu = menus.first else { throw XCTSkip("No menu bar here") }
-        menu.delegate?.menuNeedsUpdate?(menu)
-        let card = try XCTUnwrap(menu.items.first)
-        // Measured on its own, then put back.
-        menu.removeItem(card)
-        let alone = NSMenu()
-        alone.addItem(card)
-        XCTAssertGreaterThanOrEqual(alone.size.height, MenuCard.size.height)
-        alone.removeItem(card)
-        menu.insertItem(card, at: 0)
+    func testTheCardReachesBothEdgesOfAWiderMenu() throws {
+        let rows = DictatorMenu(model: AppModel()).items()
+        let menu = NSMenu()
+        rows.forEach(menu.addItem)
+        let card = try XCTUnwrap(rows.first?.view as? MenuCardView)
+        XCTAssertGreaterThanOrEqual(menu.size.height, MenuCard.height)
+        XCTAssertTrue(card.autoresizingMask.contains(.width))
+
+        card.setFrameSize(NSSize(width: 390, height: card.frame.height))
+        let drawn = try XCTUnwrap(card.subviews.first)
+        XCTAssertEqual(drawn.frame.minX, MenuCardView.margin.width, accuracy: 0.5)
+        XCTAssertEqual(card.bounds.width - drawn.frame.maxX, MenuCardView.margin.width, accuracy: 0.5)
+        XCTAssertEqual(drawn.frame.height, MenuCard.height, accuracy: 0.5)
+    }
+
+    @MainActor
+    func testTheMenuNamesTheRealEngineAndTicksTheChoice() throws {
+        let model = AppModel()
+        let saved = model.dictationEngine
+        defer { model.dictationEngine = saved }
+        for engine in DictationEngine.allCases {
+            model.dictationEngine = engine
+            let titles = DictatorMenu(model: model).items().map(\.title)
+            XCTAssertTrue(titles.contains("Engine: \(engine.title)"), engine.rawValue)
+        }
+        model.dictationEngine = .appleSpeech
+        let row = try XCTUnwrap(DictatorMenu(model: model).items().first { $0.title.hasPrefix("Engine: ") })
+        XCTAssertEqual(row.submenu?.items.filter { $0.state == .on }.map(\.title), ["Apple Speech"])
+    }
+
+    @MainActor
+    func testTheMenuSaysWhetherAudioIsMutedOrLowered() {
+        let model = AppModel()
+        let saved = model.audioDuckingMode
+        defer { model.audioDuckingMode = saved }
+        model.audioDuckingMode = .duck
+        XCTAssertTrue(DictatorMenu(model: model).items().contains { $0.title == "Lower Audio While Dictating" })
+        model.audioDuckingMode = .mute
+        XCTAssertTrue(DictatorMenu(model: model).items().contains { $0.title == "Mute Audio While Dictating" })
+    }
+
+    func testOneLongMicrophoneNameDoesNotSetTheMenusWidth() {
+        XCTAssertEqual(DictatorMenu.short("MacBook Pro Microphone"), "MacBook Pro Microphone")
+        let short = DictatorMenu.short("Scarlett 18i20 USB (3rd Generation) Input")
+        XCTAssertLessThanOrEqual(short.count, 26)
+        XCTAssertTrue(short.hasPrefix("Scarlett") && short.hasSuffix("Input") && short.contains("…"))
     }
 }

@@ -153,26 +153,22 @@ struct MeetingNotesView: View {
     // MARK: Recorder
 
     /// The band is the recorder. At rest it offers a source and Start; while capturing, the clock
-    /// runs in large serif figures and the window's silk moves with the meeting.
+    /// runs as the page's title and the window's silk moves with the meeting.
     @ViewBuilder
     private var recorder: some View {
         @Bindable var meeting = service
         if service.isCapturing {
-            HStack(alignment: .bottom, spacing: Theme.s5) {
-                VStack(alignment: .leading, spacing: Theme.s2) {
-                    StageStatus(text: captureStatusTitle)
-                        .accessibilityIdentifier("page.header")
-                    // The clock ticks on its own, so the notes below don't redraw with it.
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        Text(MeetingDigest.clock(context.date.timeIntervalSince(service.activeMeetingStartedAt ?? context.date)))
-                    }
-                    .font(.hkClock.monospacedDigit())
-                    .tracking(-3.5)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .accessibilityLabel("Meeting length")
+            StageHeader(subtitle: "The words stay on this Mac. The sound isn’t kept.") {
+                // The clock ticks on its own, so the notes below don't redraw with it.
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    Text(MeetingDigest.clock(context.date.timeIntervalSince(service.activeMeetingStartedAt ?? context.date)))
                 }
-                Spacer(minLength: 0)
+                .monospacedDigit()
+                .accessibilityLabel("Meeting length")
+                .accessibilityIdentifier("page.header")
+            } actions: {
+                StageStatus(text: captureStatusTitle)
+                    .padding(.trailing, Theme.s2)
                 Button("Stop and save", icon: .stop) { service.stop(presentsResult: false) }
                     .buttonStyle(StageButtonStyle())
             }
@@ -186,10 +182,10 @@ struct MeetingNotesView: View {
                     .buttonStyle(StageGhostButtonStyle())
             }
         } else {
-            StageHeader("Meeting notes", subtitle: "You talk, Dictator takes the minutes. " + audioSourceDescription) {
+            StageHeader("Meeting notes", subtitle: audioSourceDescription) {
                 MenuPicker(selection: $meeting.audioSource,
                            options: MeetingAudioSource.allCases.map { ($0, $0.rawValue) },
-                           width: Theme.menuWidthCompact)
+                           width: Theme.menuWidthCompact, isOnStage: true)
                     .accessibilityLabel("What to record")
                 Button("Start", icon: .record, action: startMeeting)
                     .buttonStyle(StageButtonStyle())
@@ -371,7 +367,7 @@ struct MeetingNotesView: View {
     /// The minutes set as a page to read, where every word can still be edited.
     private func document(_ note: MeetingNote) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Theme.s6) {
+            VStack(alignment: .leading, spacing: Theme.s5) {
                 VStack(alignment: .leading, spacing: Theme.s2) {
                     HStack(spacing: Theme.s2) {
                         Text("\(note.createdAt.formatted(date: .long, time: .shortened)), \(MeetingDigest.lengthLabel(note.duration).lowercased())")
@@ -395,12 +391,12 @@ struct MeetingNotesView: View {
 
                 noteSection("Summary", text: binding(for: note, keyPath: \.summary), font: .hkReading,
                             lineSpacing: Theme.readingLeading, empty: "A few lines on what was decided.",
-                            action: "Draft summary") {
+                            action: note.summary.isEmpty ? "Draft summary" : "Draft again") {
                     await service.generateSummary(for: note.id, with: model.localTransformService)
                 }
                 noteSection("Action items", text: binding(for: note, keyPath: \.actionItems), font: .hkBody,
                             lineSpacing: Theme.readingLeading, empty: "Who does what, next.",
-                            action: "Find action items") {
+                            action: note.actionItems.isEmpty ? "Find action items" : "Find again") {
                     await service.generateActionItems(for: note.id, with: model.localTransformService)
                 }
                 if !model.localTransformService.modelIsAvailable {
@@ -528,11 +524,11 @@ struct MeetingNotesView: View {
     private var audioSourceDescription: String {
         switch service.audioSource {
         case .microphone:
-            "Your microphone. Voices in your headphones may be missed."
+            "Takes minutes from your mic. Headphone voices may be missed."
         case .systemAudio:
-            "Sound from apps on this Mac, without your microphone."
+            "Takes minutes from this Mac’s apps, not your microphone."
         case .both:
-            "Your microphone and Mac audio together."
+            "Takes minutes from your microphone and this Mac’s apps."
         }
     }
 
@@ -610,13 +606,13 @@ struct MeetingNotesView: View {
                     .font(.hkCaption)
                     .foregroundStyle(Theme.ink2)
                 TextField("e.g. Speaker 1", text: $speakerOldLabel)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.plain).editorField()
 
                 Text("New name")
                     .font(.hkCaption)
                     .foregroundStyle(Theme.ink2)
                 TextField("e.g. Sarah", text: $speakerNewLabel)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.plain).editorField()
             }
 
             HStack {

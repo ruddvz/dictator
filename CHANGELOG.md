@@ -17,11 +17,33 @@ A new look for everything you see, and a voice to match the name.
 - Four dictation bars: Silk, Contour, Dictated line and OG, each in colour or black and white.
 - A new logo, app icon and menu bar icon with a shape for every state, and a menu that opens on a card.
 - Search in Settings, ⌘F on every page with something to find, and commands for every page.
+- Esc after you let go of the key stops the typing. The words are kept on the dictation bar, in case you want them after all.
 - Undo for deletes, and an app picker for app profiles.
+- Dictate with Whisper, a third engine that runs on your Mac: many languages, automatic language detection, and six model sizes.
+- Spoken lists, paragraph breaks in long dictations, and greetings and sign-offs on their own lines in emails.
+- Files takes several recordings at once and works through them in order.
+- Label speaker turns and rename speakers in meeting notes. Dictator doesn't recognise who is talking.
+- A preferred order for microphones, and a choice to lower other audio to 15% while you dictate instead of muting it.
+- Writing mode, engine and language in the dictation bar's right-click menu, and "Correct Last Dictation" there and in the menu bar.
+
+**Better**
+
+- Installing from source stops if signing fails, instead of quietly installing a copy macOS no longer trusts.
+- The silk is drawn without taking every processor core at once.
+- Every page's title stands in the same place and the sheet starts at the same height, so nothing jumps when you change page.
+- A result in Settings search opens the section, scrolls to the setting and lights it up.
+- Setup doesn't wait for Speech Recognition when you use a downloaded engine, which doesn't need it.
+- Names from your vocabulary are matched by sound as well as spelling, so "super base" becomes "Supabase".
+- Whispered and quiet speech is raised before Parakeet hears it.
+- Consecutive dictations in the same app get a space between them.
 
 **Fixed**
 
-- The card at the top of the menu bar menu shows again on macOS 27, and drop-downs keep their tick beside the chosen item.
+- The card at the top of the menu bar menu shows again on macOS 27 and reaches both edges of the menu, and drop-downs keep their tick beside the chosen item.
+- The menu bar menu said "Apple Speech" when Whisper was the engine, and "Mute" when audio was set to be lowered.
+- "Open Dictator" in the menu does so even when the app started at login without a window.
+- Cancelling a held dictation with Esc offers Undo, like every other cancel.
+- Buttons over the bright part of the silk are easier to read.
 - Silent Lab no longer draws the trash button over a word's count or cuts off labels, and the setup card stays out of the way in small windows.
 - Insights says "a novel's worth", not "1 novels' worth".
 - The ribbon in the dictation bar fades out instead of stopping at a hard edge.

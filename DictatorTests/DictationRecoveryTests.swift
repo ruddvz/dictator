@@ -52,6 +52,14 @@ final class DictationRecoveryTests: XCTestCase {
         XCTAssertEqual(notice?.offersMicrophoneHelp, false)
     }
 
+    /// Esc after the key is up: a choice, not a failure, and the words can still be taken along.
+    func testStoppedBeforeTypingKeepsTheWords() {
+        let notice = DictationRecovery.stoppedBeforeTyping()
+        XCTAssertTrue(notice.isNeutral)
+        XCTAssertTrue(notice.isReview)
+        XCTAssertFalse(notice.canRetry)
+    }
+
     func testTextWinsOverASilentPeak() {
         XCTAssertNil(DictationRecovery.notice(audioError: nil, transcriberError: nil, transcript: "hi",
                                               hasRetainedAudio: true, heardSound: false))

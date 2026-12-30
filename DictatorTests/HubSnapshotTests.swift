@@ -26,7 +26,15 @@ final class HubSnapshotTests: XCTestCase {
     ]
 
     override func tearDown() async throws {
-        await MainActor.run { UserDefaults.standard.removeVolatileDomain(forName: UserDefaults.argumentDomain) }
+        // Removing the argument domain does nothing, so its keys are taken out and it is set again.
+        // Otherwise the sample settings stay in force for every test that runs after this one.
+        await MainActor.run {
+            var domain = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+            for key in Array(Self.settings.keys) + [AppearancePreference.storageKey, "settingsSection"] {
+                domain[key] = nil
+            }
+            UserDefaults.standard.setVolatileDomain(domain, forName: UserDefaults.argumentDomain)
+        }
         try? FileManager.default.removeItem(at: MeetingNotesStore.url)
     }
 

@@ -306,14 +306,16 @@ private struct PermissionsStep: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(spacing: Theme.s3) {
                 ForEach(Array(OnboardingPermission.allCases.enumerated()), id: \.element) { order, permission in
-                    PermissionCard(permission: permission, status: statuses[permission] ?? .notAsked) {
+                    PermissionCard(permission: permission, status: statuses[permission] ?? .notAsked,
+                                   isOptional: permission == .speechRecognition && !model.needsAppleSpeech) {
                         perform(permission)
                     }
                     .reveal(order + 1)
                 }
             }
-            if OnboardingPermission.allGranted(statuses) {
-                PassedLine(text: "All three are on.")
+            if OnboardingPermission.allGranted(statuses, needsSpeech: model.needsAppleSpeech) {
+                PassedLine(text: statuses[.speechRecognition] == .granted
+                           ? "All three are on." : "You’re set. Speech Recognition can wait.")
                     .padding(.top, Theme.s4)
             }
         }
@@ -349,7 +351,7 @@ private struct PermissionsStep: View {
         if next != statuses { statuses = next }
         // fn monitors added before access was granted stay deaf until they're added again.
         if trusted, !wasTrusted { model.refreshFunctionKeyStatus() }
-        if OnboardingPermission.allGranted(next) { passed() }
+        if OnboardingPermission.allGranted(next, needsSpeech: model.needsAppleSpeech) { passed() }
     }
 
     private func perform(_ permission: OnboardingPermission) {
@@ -375,6 +377,8 @@ private struct PermissionsStep: View {
 private struct PermissionCard: View {
     var permission: OnboardingPermission
     var status: OnboardingPermission.Status
+    /// Another engine does the listening, so this one can be left off.
+    var isOptional = false
     var perform: () -> Void
 
     private var icon: HushIcon {
@@ -385,6 +389,8 @@ private struct PermissionCard: View {
         }
     }
 
+    private var isProblem: Bool { status == .off && !isOptional }
+
     var body: some View {
         HStack(alignment: .center, spacing: Theme.s4) {
             // The glyph alone, sage once granted: no circle tile behind it.
@@ -393,17 +399,18 @@ private struct PermissionCard: View {
                 .frame(width: Theme.iconXL, height: Theme.iconXL)
             VStack(alignment: .leading, spacing: Theme.s0) {
                 Text(permission.title).font(.hkHeadline)
-                Text(permission.reason)
+                Text(isOptional ? "Optional. Adds a live preview while the engine you chose does the listening."
+                     : permission.reason)
                     .font(.hkCaption)
                     .foregroundStyle(Theme.ink2)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: Theme.s1) {
                     Circle()
-                        .fill(status == .granted ? Theme.signal : status == .off ? Theme.danger : Theme.ink3)
+                        .fill(status == .granted ? Theme.signal : isProblem ? Theme.danger : Theme.ink3)
                         .frame(width: Theme.dot, height: Theme.dot)
                     Text(permission.statusLine(for: status))
                         .font(.hkMeta)
-                        .foregroundStyle(status == .off ? Theme.danger : Theme.ink3)
+                        .foregroundStyle(isProblem ? Theme.danger : Theme.ink3)
                         .contentTransition(.opacity)
                 }
                 .padding(.top, Theme.s0)
@@ -465,7 +472,7 @@ private struct MicTestStep: View {
                 } else if let error = meter.error {
                     Text(error).font(.hkCallout).foregroundStyle(Theme.danger)
                 } else if meter.isRunning, check.peak < 0.02 {
-                    Text("Nothing yet. If you're talking, check the input in Sound settings.")
+                    Text("Nothing yet. If you’re talking, check the input in Sound settings.")
                         .font(.hkCallout).foregroundStyle(Theme.ink3)
                 }
             }
@@ -533,7 +540,7 @@ private struct ShortcutStep: View {
                         .font(.hkCallout).foregroundStyle(Theme.danger)
                         .fixedSize(horizontal: false, vertical: true)
                 } else if pressedOnce {
-                    PassedLine(text: "That's the one. It works from any app.")
+                    PassedLine(text: "That’s the one. It works from any app.")
                 } else {
                     Text("Press it now to see it light up.")
                         .font(.hkCallout).foregroundStyle(Theme.ink3)
@@ -628,7 +635,7 @@ private struct PracticeStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("“\(CleanupPreview.practicePhrase)”")
+            Text("“\(CleanupPreview.practicePhrase.replacingOccurrences(of: "'", with: "’"))”")
                 .font(.hkTitle3)
                 .padding(.bottom, Theme.s3)
                 .reveal(1)

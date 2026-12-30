@@ -418,7 +418,11 @@ final class AppModel {
     private(set) var isApplyingSelectedTextEdit = false
     private(set) var selectedTextEditApplied = false
     private(set) var usedNearbyTextHints = false
-    private(set) var isFinalizingDictation = false
+    private(set) var isFinalizingDictation = false {
+        didSet { if !isFinalizingDictation { keepsFinishedTextUntyped = false } }
+    }
+    /// Esc was pressed after the key was released: the text goes on the card instead of the field.
+    @ObservationIgnored private var keepsFinishedTextUntyped = false
     /// The pill's error state for the last dictation, with the recoveries it allows.
     private(set) var dictationNotice: DictationNotice? {
         didSet {
@@ -2724,6 +2728,9 @@ final class AppModel {
         dictationEngine == .parakeet && parakeet.isDownloaded && parakeet.model.supports(localeIdentifier: localeIdentifier)
     }
 
+    /// Whether dictation needs macOS's Speech Recognition permission. A downloaded engine doesn't.
+    var needsAppleSpeech: Bool { !usesParakeet(for: dictationLanguage) && !usesWhisperKit() }
+
     private func usesWhisperKit() -> Bool {
         dictationEngine == .whisperKit && whisperFileTranscriber.selectedModelIsDownloaded
     }
@@ -2871,6 +2878,10 @@ final class AppModel {
                 }
             }
             insertion.logFocus("live finish state=\(live.state) card=\(showsFinishedTranscript)")
+        } else if keepsFinishedTextUntyped && !finished.isEmpty {
+            dictationNotice = DictationRecovery.stoppedBeforeTyping()
+            showsFinishedTranscript = true
+            retainedAudio.reset()
         } else if activeParakeetNeedsReview && !finished.isEmpty {
             dictationNotice = DictationRecovery.reviewBeforeInsertion(
                 confidence: lastParakeetConfidence, peakLevel: lastParakeetPeakLevel ?? audio.peakLevel)
@@ -3678,7 +3689,7 @@ final class AppModel {
         switch action {
         case .startHold: beginShortcutDictation()
         case .endHold: endShortcutDictation()
-        case .abortHold: cancelDictation()
+        case .abortHold: cancelDictation(offersUndo: true)
         case .startHandsFree:
             guard !audio.isRunning else { return }
             Task { @MainActor in await startNewDictation() }
@@ -3703,7 +3714,7 @@ final class AppModel {
         }
         let status: String
         if !trusted {
-            status = "Accessibility isn't active for this Dictator copy. Enable it in System Settings, then check again."
+            status = "Accessibility isn’t active for this Dictator copy. Enable it in System Settings, then check again."
         } else if let conflict = Self.globeKeyConflict {
             status = "Set “Press 🌐 key to” to Do Nothing in Keyboard settings. It currently \(conflict)."
         } else {
@@ -3720,6 +3731,18 @@ final class AppModel {
         case 3: "starts Apple dictation"
         default: nil
         }
+    }
+
+    /// The key is up and the text isn't typed yet. Text typed while you spoke is already in the
+    /// field, and a recording that isn't going to be typed has nothing to stop.
+    var canStopBeforeTyping: Bool {
+        isFinalizingDictation && retranscribingDictationID == nil && liveTyping == nil && !finishesWithoutTyping
+    }
+
+    /// Esc between releasing the key and the text landing. The words are kept, on the card.
+    func stopBeforeTyping() {
+        guard canStopBeforeTyping else { return }
+        keepsFinishedTextUntyped = true
     }
 
     /// Stops listening; nothing is transcribed, saved or inserted. With `offersUndo` (the pill's ×

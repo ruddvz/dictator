@@ -143,6 +143,11 @@ final class OnboardingFlowTests: XCTestCase {
                                                        .speechRecognition: .granted]))
     }
 
+    func testADownloadedEngineDoesNotNeedSpeechRecognition() {
+        XCTAssertTrue(OnboardingPermission.allGranted([.microphone: .granted, .accessibility: .granted], needsSpeech: false))
+        XCTAssertFalse(OnboardingPermission.allGranted([.microphone: .granted, .speechRecognition: .granted], needsSpeech: false))
+    }
+
     // MARK: Mic test
 
     func testMicCheckNeedsSeveralLoudFramesNotOneBump() {

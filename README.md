@@ -39,7 +39,7 @@ If that sounds like the dictation app you wanted, a star helps other people find
 <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens/transforms-dark.jpg"><img src="docs/assets/screens/transforms-light.jpg" alt="Transforms: rough dictation beside the polished version"></picture><br><b>Transforms.</b> Polish it, shorten it, or turn it into a list. You see the result before anything changes.</td>
 </tr>
 <tr>
-<td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens/files-dark.jpg"><img src="docs/assets/screens/files-light.jpg" alt="Files: drop a recording"></picture><br><b>Files.</b> Drop a recording, get text, SRT or WebVTT.</td>
+<td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens/files-dark.jpg"><img src="docs/assets/screens/files-light.jpg" alt="Files: drop a recording"></picture><br><b>Files.</b> Drop one recording or a whole batch, get text, SRT or WebVTT.</td>
 <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens/meetings-dark.jpg"><img src="docs/assets/screens/meetings-light.jpg" alt="Meeting notes: a recording in progress beside earlier minutes"></picture><br><b>Meeting notes.</b> Your microphone, the Mac's audio, or both. A summary and action items, and no bot in the call.</td>
 </tr>
 <tr>
@@ -48,7 +48,7 @@ If that sounds like the dictation app you wanted, a star helps other people find
 </tr>
 </table>
 
-<sub>Every picture above is drawn by the app itself, with sample text.</sub>
+<sub>The pictures of the app are drawn by the app itself, with sample text. The animation at the top is an illustration.</sub>
 
 ## How it compares
 
@@ -62,7 +62,7 @@ As of December 2026. The other two are good apps; pick the one that fits.
 | **Cost** | Free, every feature | Free, with paid Premium features | [Free plan with a weekly word limit, or a subscription](https://wisprflow.ai/pricing) |
 | **Source** | MIT | GPL v3 | Closed |
 | **Meetings** | Built in, no bot, stays on your Mac | Recorder; calendar automation is Premium | Notetaker, in the cloud |
-| **Speech engines** | Parakeet, Apple Speech, WhisperKit for files | Many, local and cloud | Its own |
+| **Speech engines** | Parakeet, Whisper and Apple Speech, all on your Mac | Many, local and cloud | Its own |
 | **For developers** | The source | Plugins, command line, local HTTP API | [MCP server](https://docs.wisprflow.ai/articles/9551372685-connect-an-mcp-client-to-wispr-flow-remote-mcp-server), API on request |
 | **Install** | DMG (not notarized yet), or one script | DMG or Homebrew | DMG |
 
@@ -101,7 +101,7 @@ Because the app is signed with *your* local identity, macOS keeps its Accessibil
 
 1. Allow **Microphone** and **Speech Recognition** when macOS asks.
 2. Switch Dictator on under **System Settings → Privacy & Security → Accessibility**. This is what lets **fn** start dictation and lets Dictator type into other apps.
-3. For the best accuracy, open **Settings → Dictation** and choose **Parakeet**. It downloads once (about 600 MB) and then works offline.
+3. For better accuracy, open **Settings → Dictation** and choose **Parakeet** for English or **WhisperKit** for other languages and mixed accents. The model downloads once (about 600 MB for either default) and then works offline.
 
 ## Using Dictator
 
@@ -115,14 +115,20 @@ When a web or Electron app (Chrome, Slack, VS Code, Codex) doesn't accept direct
 
 ## Features
 
-- **Two speech engines for dictation.** *Apple Speech* runs on-device for supported languages. *Parakeet* is a downloadable local model (English) that is more accurate and returns text when you release the key.
-- **Your vocabulary.** Add names and spellings, correction rules and reusable snippets. Parakeet prefers your words when the audio is close; a built-in list covers common tech names.
+- **Three speech engines, all on your Mac.** Pick one in Settings → Dictation, or right-click the bar.
+  - *Apple Speech* needs no download, and words appear as you speak.
+  - *Parakeet* is a fast, accurate model for English. Text arrives when you let go.
+  - *Whisper*, through WhisperKit, handles many languages, can detect which one you are speaking, and comes in six sizes from Tiny to Large v3.
+- **Structure as you speak.** Say "bullet point" or "first, second, third" to get a list. Long dictations break into paragraphs, and emails get their greeting and sign-off on their own lines. Code is left alone.
+- **Second opinions.** If the latest dictation came out wrong, run it through another engine from Home without saying it again.
+- **Your vocabulary.** Add names and spellings, correction rules and reusable snippets. Your engine prefers your words when the audio is close, near misses such as "super base" become "Supabase", and a built-in list covers common tech names.
 - **Cleanup levels.** *Raw* keeps every word, *Clean* removes um/uh/stutters and false starts, *Polished* also uses an on-device model for punctuation and fillers.
 - **Tone per context.** Set formal, casual or very casual styles for personal messages, work messages, email and other apps. Code is never restyled.
 - **Per-app profiles.** Dictator adapts its mode and vocabulary to the app you are typing into.
 - **Transforms.** Polish, make concise, professional tone, bullet points, action items, remove fillers, or write your own. Apple Intelligence options need macOS 26 or later and an available on-device model.
-- **Files.** Turn audio or video into text on this Mac with Parakeet, Apple Speech or a downloaded WhisperKit model. Export text, SRT or WebVTT (subtitle timing needs Apple Speech or WhisperKit).
-- **Meeting notes.** Transcribe your microphone, Mac audio, or both as a meeting happens; get a local summary and action items. Source audio is not saved. System-audio capture needs macOS 14.2 or later. Speaker identification is not included.
+- **Files.** Turn audio or video into text on this Mac with Parakeet, Apple Speech or a downloaded WhisperKit model. Add several and they are worked through in order, with retry for any that fail. Export text, SRT or WebVTT (subtitle timing needs Apple Speech or WhisperKit).
+- **Meeting notes.** Transcribe your microphone, Mac audio, or both as a meeting happens; get a local summary and action items. Source audio is not saved. System-audio capture needs macOS 14.2 or later. You can label speaker turns and rename speakers afterwards; Dictator doesn't recognise who is talking.
+- **Microphones and sound.** List your microphones in order and Dictator uses the first one connected. While you talk, it can mute your Mac's audio or lower it to 15%, then put it back.
 - **Search and undo.** ⌘F searches your dictations, transcripts, meetings, words and settings. Delete something by mistake and you can take it back; deletes that can't be undone ask first.
 - **Four dictation bars.** Pick one in Settings → Appearance, or right-click the bar.
 - **Silent Lab.** An experimental area for capturing mouthed words.
@@ -153,7 +159,7 @@ The dictation, editing and insertion keys can be changed in **Settings → Short
 
 - **Speech stays on your Mac.** Apple Speech uses on-device recognition. If macOS can't recognize your language on-device, Dictator stops and says so; it never sends audio to a remote recognizer.
 - **Local models only.** Parakeet, WhisperKit and the Polished cleanup model are downloaded once when you choose them, then run offline. Those model downloads are the only network use, and there is no analytics or tracking code.
-- **Audio isn't kept.** Dictation audio stays in memory while it is processed. Meeting and file transcripts are saved on your Mac as text.
+- **Audio isn't kept.** Dictation audio stays in memory. The latest one is held there so you can transcribe it again, until the next one replaces it. Meeting and file transcripts are saved on your Mac as text.
 - **History is yours.** Turn it off, set an expiry, or delete it in **Settings → Data & privacy**. You can export and back up your personal data; see the [personal data and backup guide](docs/PERSONAL_DATA_BACKUP.md).
 - **No account, no cloud, no analytics.**
 
@@ -164,7 +170,7 @@ The dictation, editing and insertion keys can be changed in **Settings → Short
 | **fn does nothing** | Switch Dictator on under Privacy & Security → Accessibility. If it's already on, switch it off and on again (needed after updating a DMG build). Check that System Settings → Keyboard doesn't map the Globe key to the emoji picker or another action. |
 | **macOS says the app can't be opened** | The DMG isn't notarized. Use **Open Anyway** in Privacy & Security, or install from source. |
 | **Text doesn't appear in an app** | Turn on **Settings → Typing → Paste fallback**, or use Review first and paste with ⌘V. |
-| **Words are misheard** | Choose Parakeet in Settings → Dictation, then add the word under **Vocabulary**. |
+| **Words are misheard** | Choose Parakeet or WhisperKit in Settings → Dictation, then add the word under **Vocabulary**. |
 | **The first Parakeet use is slow** | The model downloads and prepares once (about 600 MB). |
 | **Build fails** | Run `./Scripts/install.sh --check`. You need full Xcode (not just the Command Line Tools), opened once to accept the license. |
 
@@ -172,7 +178,8 @@ The dictation, editing and insertion keys can be changed in **Settings → Short
 
 - Version 2.0 is a full redesign. Which build you have is in Settings → About; please include it when you report something.
 - Not notarized yet; a one-click install needs an Apple Developer ID.
-- Parakeet is English-only, and language is chosen manually.
+- Parakeet is English-only. Only Whisper can detect the language; with Apple Speech you choose it.
+- Meeting notes don't identify speakers. "Format speaker turns" labels paragraphs in turn as Speaker 1 and Speaker 2, for you to correct.
 - Direct insertion has not been verified in every app. If a field misbehaves, please [open an issue](https://github.com/ruddvz/dictator/issues) with the app name and macOS version.
 
 ## Contributing

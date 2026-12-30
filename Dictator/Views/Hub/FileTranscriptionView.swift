@@ -6,6 +6,7 @@ struct FileTranscriptionView: View {
     @Environment(AppModel.self) private var model
     @State private var exportMessage: String?
     @State private var historySearch = ""
+    @State private var searching = false
     @State private var pendingSaveTask: Task<Void, Never>?
     @State private var confirmClearHistory = false
     @State private var confirmRemoveWhisperModel = false
@@ -56,7 +57,7 @@ struct FileTranscriptionView: View {
 
     var body: some View {
         HubPage(.files) {
-            dropZone.reveal(0)
+            dropZone
         } content: {
             SheetScroll {
                 if !workspace.queue.isEmpty { queueCard }
@@ -151,52 +152,23 @@ struct FileTranscriptionView: View {
 
     // MARK: Drop zone
 
-    /// The band is the drop zone. Its outline lights up for a file held over the page, and the
-    /// window's silk works while one is being transcribed.
+    /// The band is the drop zone, marked out around the words, which stand where every page's do. Its
+    /// outline lights up for a file held over the page, and the window's silk works while one is
+    /// being transcribed.
     private var dropZone: some View {
         let sourceName = workspace.selectedURL?.lastPathComponent ?? workspace.activeSourceName
-        return HStack(alignment: .bottom, spacing: Theme.s5) {
-            VStack(alignment: .leading, spacing: Theme.s2) {
-                Text("Files")
-                    .font(.hkCallout.weight(.medium))
-                    .foregroundStyle(Theme.stageInk2)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("page.header")
-                Text(isDropTargeted ? "Let go to add it." : sourceName ?? "Drop a recording.")
-                    .font(sourceName == nil || isDropTargeted ? .hkStageLine : .hkPageTitle)
-                    .tracking(-1.8)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.45)
-                    .truncationMode(.middle)
-                    .contentTransition(.opacity)
-                Group {
-                    if let error = currentError {
-                        Label(error, icon: .warning).foregroundStyle(Theme.stageAlert)
-                    } else {
-                        Text(bandDetail)
-                            .foregroundStyle(Theme.stageInk2)
-                    }
-                }
-                .font(.hkCallout)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
+        return StageHeader(isDropTargeted ? "Let go to add it." : sourceName ?? "Drop a recording.",
+                           subtitle: currentError ?? bandDetail, isAlert: currentError != nil) { sourceActions }
+            .background {
+                let shape = RoundedRectangle(cornerRadius: Theme.r1, style: .continuous)
+                shape.fill(Theme.heroGlow.opacity(isDropTargeted ? 0.14 : 0))
+                    .overlay(shape.strokeBorder(isDropTargeted ? Theme.heroGlow : Theme.stageInk.opacity(0.28),
+                                                style: StrokeStyle(lineWidth: Theme.selectedStroke,
+                                                                   dash: isDropTargeted ? [] : Theme.dash)))
+                    .padding(.horizontal, -Theme.s5)
+                    .padding(.vertical, -Theme.s3)
             }
-            Spacer(minLength: 0)
-            HStack(spacing: Theme.s2) { sourceActions }
-                .fixedSize()
-        }
-        .padding(.horizontal, Theme.s5 + Theme.s1)
-        .padding(.bottom, Theme.s5)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-        .background {
-            let shape = RoundedRectangle(cornerRadius: Theme.r1, style: .continuous)
-            shape.fill(Theme.heroGlow.opacity(isDropTargeted ? 0.14 : 0))
-                .overlay(shape.strokeBorder(isDropTargeted ? Theme.heroGlow : Theme.stageInk.opacity(0.28),
-                                            style: StrokeStyle(lineWidth: Theme.selectedStroke,
-                                                               dash: isDropTargeted ? [] : Theme.dash)))
-        }
-        .padding(.top, Theme.toolbarHeight + Theme.s4)
-        .animation(Theme.fade, value: isDropTargeted)
+            .animation(Theme.fade, value: isDropTargeted)
     }
 
     @ViewBuilder
@@ -213,7 +185,7 @@ struct FileTranscriptionView: View {
                 .disabled(whisper.status == "Cancelling transcription…")
         } else if workspace.selectedURL == nil || !currentText.isEmpty {
             // Nothing chosen yet, or this one is done: the next file is the next step.
-            Button(currentText.isEmpty ? "Choose file…" : "Choose another…", icon: .folder) { chooseFile() }
+            Button(currentText.isEmpty ? "Choose files…" : "Choose another…", icon: .folder) { chooseFile() }
                 .buttonStyle(StageButtonStyle())
                 .disabled(isBusy)
         } else {
@@ -244,7 +216,7 @@ struct FileTranscriptionView: View {
         guard workspace.selectedURL == nil || !currentText.isEmpty else {
             return needsModel ? "Ready once the speech model below is downloaded." : "Ready to transcribe on this Mac."
         }
-        return currentStatus ?? "Get text and subtitles, made on this Mac. M4A, MP3, WAV, MOV — one file or a batch."
+        return currentStatus ?? "Text and subtitles, made on this Mac: M4A, MP3, WAV or MOV."
     }
 
     /// Audio and video. A file macOS knows as something else is turned away at the drop.
@@ -488,9 +460,20 @@ struct FileTranscriptionView: View {
 
     private var recentSessions: some View {
         PageSection("Transcripts") {
-            if !historySessions.isEmpty {
-                SearchField(prompt: "Search", text: $historySearch,
-                            accessibilityLabel: "Search file transcripts")
+            if searching || !historySearch.isEmpty {
+                SearchField(prompt: "Search transcripts", text: $historySearch,
+                            accessibilityLabel: "Search file transcripts", autofocus: true) {
+                    withAnimation(Theme.snappy) {
+                        historySearch = ""
+                        searching = false
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .trailing)))
+            } else if !historySessions.isEmpty {
+                Button("Search", icon: .search) { withAnimation(Theme.snappy) { searching = true } }
+                    .buttonStyle(IconButtonStyle())
+                    .keyboardShortcut("f")
+                    .help("Search transcripts")
             }
             if !historySessions.isEmpty || model.fileTranscriptionHistoryArchiveUnreadable {
                 Menu {
@@ -533,7 +516,7 @@ struct FileTranscriptionView: View {
 
     /// The day in the margin, the recording's name, how it opens, and how long it runs.
     private func sessionRow(_ session: FileTranscriptionSession) -> some View {
-        ListRow {
+        ListRow(note: session.cues.last.map { MeetingDigest.lengthLabel($0.start + $0.duration) }) {
             Button { restore(session) } label: {
                 HStack(alignment: .firstTextBaseline, spacing: Theme.s4) {
                     Text(session.createdAt.formatted(.dateTime.day().month(.abbreviated)))
@@ -549,12 +532,6 @@ struct FileTranscriptionView: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                         Text(session.text).font(.hkCallout).foregroundStyle(Theme.ink2).lineLimit(1)
-                    }
-                    Spacer(minLength: Theme.s2)
-                    if let last = session.cues.last {
-                        Text(MeetingDigest.lengthLabel(last.start + last.duration))
-                            .font(.hkCaption.monospacedDigit())
-                            .foregroundStyle(Theme.ink3)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

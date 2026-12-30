@@ -55,6 +55,7 @@ final class PillSnapshotTests: XCTestCase {
             ("permission: speech", DictationRecovery.permissionNeeded(.speechRecognition)),
             ("permission: accessibility", DictationRecovery.permissionNeeded(.accessibility)),
             ("cancelled", DictationRecovery.cancelled()),
+            ("not typed", DictationRecovery.stoppedBeforeTyping()),
             ("review", DictationRecovery.reviewBeforeInsertion(confidence: 0.4, peakLevel: 0.2)),
             ("couldn't type", DictationRecovery.insertionFailed("There is no text field selected.", canPasteAgain: true)),
             ("paste unconfirmed", DictationRecovery.pasteUnconfirmed("", canPasteAgain: true)),

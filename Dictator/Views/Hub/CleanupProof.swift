@@ -5,6 +5,8 @@ import SwiftUI
 struct CleanupProof: View {
     var level: CleanupLevel
     var hasAI: Bool
+    /// What holds at every level, said under the verdict.
+    var note: String
 
     private var edits: [CleanupPreview.Edit] {
         CleanupPreview.edits(raw: level.sampleBefore, cleaned: level.sampleAfter(hasAI: hasAI))
@@ -33,15 +35,20 @@ struct CleanupProof: View {
             .fixedSize(horizontal: false, vertical: true)
             .id(level)
             .transition(.opacity)
-            Text(verdict)
-                .font(.hkCaption)
-                .foregroundStyle(Theme.ink3)
-                .contentTransition(.opacity)
+            VStack(alignment: .leading, spacing: Theme.s1) {
+                Text(verdict)
+                    .foregroundStyle(Theme.ink2)
+                    .contentTransition(.opacity)
+                Text(note)
+                    .foregroundStyle(Theme.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.hkCaption)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(Theme.gentle, value: level)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("You say: \(level.sampleBefore) Dictator types: \(level.sampleAfter(hasAI: hasAI))")
+        .accessibilityLabel("You say: \(level.sampleBefore) Dictator types: \(level.sampleAfter(hasAI: hasAI)) \(note)")
     }
 }
 

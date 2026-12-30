@@ -75,13 +75,10 @@ enum Theme {
     static let editorShortMax: CGFloat = 120 // …and the heights they stop growing at
     static let textEditorInset: CGFloat = 5  // NSTextView's own line-fragment padding, matched by placeholders
     static let silkHeight: CGFloat = 330     // the silk across the top of the window; the sheet covers what it doesn't need
-    static let bandShort: CGFloat = 168      // window top → sheet, on a page that opens with a title…
-    static let bandHome: CGFloat = 304       // …with Home's line…
-    static let bandInsights: CGFloat = 300   // …with the word count…
-    static let bandFiles: CGFloat = 330      // …with the drop zone…
-    static let bandRecording: CGFloat = 232  // …and with the meeting clock
-    static let bandShare: CGFloat = 0.42     // the most of a short window a band may take
-    static let headline: CGFloat = 78        // type size of Home's line; it steps down to fit
+    static let band: CGFloat = 176           // window top → sheet, the same on every page
+    static let stageTitle: CGFloat = 60      // the title's line in the band, whatever is written in it
+    static let stageSubtitle: CGFloat = 18   // the one line under it
+    static let headline: CGFloat = 50        // type size of a page title, and of the keys set into Home's
     static let yearHeight: CGFloat = 176     // the year drawn as one voice
     static let shareBar: CGFloat = 20        // the bar that splits your words by app
     static let cursorBar = CGSize(width: 3, height: 20) // the lit cursor beside the page you are on
@@ -110,7 +107,7 @@ enum Theme {
 
     // MARK: Widths (W)
     static let pageWidth: CGFloat = 1040
-    static let homeWidth: CGFloat = 1040     // Shared maximum width for every hub page
+    static let homeWidth: CGFloat = 1160     // Shared maximum width for every hub page
     static let sideColumn: CGFloat = 280     // side card beside a home-width column
     static let railWidth: CGFloat = 270      // a list down the sheet's left side: transforms, minutes
     static let recordColumn: CGFloat = 190   // Home's figures, down the sheet's right side
@@ -191,7 +188,9 @@ enum Theme {
     static let stageEdgeLit = stageInk.opacity(0.18)
     static let stageRule = stageInk.opacity(0.10)
     static let stageHover = stageInk.opacity(0.07)                     // a sidebar row under the pointer
-    static let stageGhost = stageInk.opacity(0.10)                     // the second button on a stage, and its fields
+    static let stageGhost = stageLow.opacity(0.46)                     // the second button on a stage, and its fields:
+    static let stageGhostHover = stageLow.opacity(0.30)                // smoked glass, so words read over the brightest silk
+    static let stageGhostEdge = stageInk.opacity(0.22)
     static let stageCursor = fixed(0xE9F6EF)                           // the lit cursor
     /// The window itself: the same light as a stage, falling from the top right.
     static let windowHigh = dynamic(light: 0x33574A, dark: 0x27463A)
@@ -284,10 +283,7 @@ enum Theme {
 /// full-window app, so every view uses these steps instead of system text styles.
 extension Font {
     // Display (New York serif): titles and figures
-    static let hkFigureHero = Font.display(128)                         // the one figure on the stage (Insights)
-    static let hkClock = Font.display(92)                               // the meeting clock
-    static let hkStageLine = Font.display(68)                           // a stage that is the page: "Drop a recording."
-    static let hkPageTitle = Font.display(50)                           // page titles
+    static let hkPageTitle = Font.display(Theme.headline)               // page titles
     static let hkDocTitle = Font.display(46)                            // a meeting's title, a dictionary letter
     static let hkProof = Font.display(42)                               // the sentence Style marks up
     static let hkStageTitle = Font.display(38)                          // a stage's line: "Drop a recording here"
@@ -576,8 +572,8 @@ struct StageGhostButtonStyle: ButtonStyle {
             .hushIconHover(hovering && isEnabled)
             .padding(.horizontal, Theme.s4 + Theme.s0)
             .frame(height: Theme.stageButton)
-            .background(Theme.stageInk.opacity(hovering && isEnabled ? 0.17 : 0.10), in: shape)
-            .overlay(shape.strokeBorder(Theme.stageRule, lineWidth: Theme.hairlineWidth))
+            .background(hovering && isEnabled ? Theme.stageGhostHover : Theme.stageGhost, in: shape)
+            .overlay(shape.strokeBorder(Theme.stageGhostEdge, lineWidth: Theme.hairlineWidth))
             .opacity(isEnabled ? 1 : 0.55)
             .contentShape(shape)
             .scaleEffect(Theme.pressed(configuration.isPressed, reduceMotion: reduceMotion))

@@ -20,7 +20,7 @@ enum LocalWritingTransform: String, CaseIterable, Identifiable {
         case .professional: "briefcase"
         case .bullets: "list.bullet"
         case .actionItems: "checklist"
-        case .removeFillers: "waveform.badge.mic"
+        case .removeFillers: "strikethrough"
         }
     }
 
@@ -160,7 +160,7 @@ enum LocalTransformError: LocalizedError {
         case .emptyInput: "Add a transcript before creating a preview."
         case .inputTooLong: "This preview is limited to 12,000 characters. Shorten the transcript and try again."
         case .meetingInputTooLong: "Meeting notes are limited to about two hours of transcript text. Export the transcript if you need to work with a longer recording."
-        case .meetingSummaryCouldNotBeCondensed: "The on-device model couldn't condense this transcript enough to finish. Your transcript is unchanged; try a shorter section."
+        case .meetingSummaryCouldNotBeCondensed: "The on-device model couldn’t condense this transcript enough to finish. Your transcript is unchanged; try a shorter section."
         case .selectedEditInstructionEmpty: "Say or enter an edit instruction before creating a preview."
         case .selectedEditInstructionTooLong: "Edit instructions are limited to 1,000 characters. Shorten the instruction and try again."
         case .modelUnavailable: "The on-device Apple Intelligence model is unavailable on this Mac right now. Dictator did not send your text to a server."
@@ -183,7 +183,7 @@ final class LocalTransformService {
     var availabilityMessage: String {
         if #available(macOS 26.0, *) {
             return SystemLanguageModel.default.isAvailable
-                ? "Apple's on-device language model is ready. Transforms stay on this Mac."
+                ? "Apple’s on-device language model is ready. Transforms stay on this Mac."
                 : "Apple Intelligence is unavailable or still preparing its model. Dictator will not use a cloud fallback."
         }
         return "On-device text transforms require macOS 26 or later."

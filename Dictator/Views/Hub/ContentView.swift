@@ -7,6 +7,7 @@ import SwiftUI
 struct ContentView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openWindow) private var openWindow
     @AppStorage(AppearancePreference.storageKey) private var appearance: AppearancePreference = .light
     @AppStorage("sidebarCollapsed") private var collapsed = false
     /// The page shown before the current one, so a page switch can rise from the side it came from.
@@ -67,6 +68,7 @@ struct ContentView: View {
                 .environment(model)
                 .preferredColorScheme(appearance.colorScheme)
         }
+        .onAppear { model.openWindow(with: openWindow) }
         .task {
             // The first run shows once, the first time the window opens.
             if !AppDataDirectory.isRunningTests, OnboardingRecord().showsOnLaunch { model.showsOnboarding = true }
@@ -375,7 +377,7 @@ private struct SetupChecklist: View {
         var steps = [
             Step(title: "Allow microphone", isDone: microphoneGranted, opens: .dictation, permission: .microphone),
         ]
-        if !usesDownloadedParakeet {
+        if model.needsAppleSpeech {
             steps.append(Step(title: "Allow Apple Speech", isDone: speechGranted,
                               opens: .dictation, permission: .speechRecognition))
         }
@@ -384,12 +386,6 @@ private struct SetupChecklist: View {
         steps.append(Step(title: "Finish a first dictation", isDone: model.didCompleteFirstDictation,
                           opens: .dictation))
         return steps
-    }
-
-    private var usesDownloadedParakeet: Bool {
-        model.dictationEngine == .parakeet
-            && model.parakeet.isDownloaded
-            && model.parakeet.model.supports(localeIdentifier: model.dictationLanguage)
     }
 
     var body: some View {

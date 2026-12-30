@@ -276,7 +276,7 @@ final class AudioService {
                         unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
                         &id, UInt32(MemoryLayout<AudioDeviceID>.size))
                     if status != noErr {
-                        continuation.resume(returning: .failed("Couldn't switch input device (\(status))."))
+                        continuation.resume(returning: .failed("Couldn’t switch input device (\(status))."))
                         return
                     }
                 }

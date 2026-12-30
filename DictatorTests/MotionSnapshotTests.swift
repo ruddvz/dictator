@@ -12,7 +12,7 @@ final class MotionSnapshotTests: XCTestCase {
         }
         let size = CGSize(width: 820, height: 330)
         let states: [(name: String, level: Float, isWorking: Bool, status: String, line: String)] = [
-            ("rest", 0, false, "Good morning. Ready when you are.", "Hold fn and talk."),
+            ("rest", 0, false, "Ready", "Hold fn and talk."),
             ("waiting", 0, true, "One moment", "Opening the microphone…"),
             ("whisper", 0.15, false, "Listening on this Mac", "Listening."),
             ("live", 0.75, false, "Listening on this Mac", "Listening."),
@@ -26,7 +26,7 @@ final class MotionSnapshotTests: XCTestCase {
                     Button("Dictate") {}.buttonStyle(StageButtonStyle())
                 }
                 .padding(Theme.stagePadding)
-                .frame(width: size.width - 40, height: Theme.bandHome, alignment: .leading)
+                .frame(width: size.width - 40, height: 304, alignment: .leading)
                 .stage { SilkView(pattern: .home, energy: SilkView.energy(level: state.level), isWorking: state.isWorking) }
                 .frame(width: size.width, height: size.height)
                 .background(Theme.sheet)

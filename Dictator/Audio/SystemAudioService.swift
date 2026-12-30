@@ -130,7 +130,7 @@ final class SystemAudioService {
                 guard format.commonFormat == .pcmFormatFloat32, !format.isInterleaved else {
                     _ = AudioHardwareDestroyAggregateDevice(createdAggregate)
                     _ = AudioHardwareDestroyProcessTap(createdTap)
-                    continuation.resume(returning: .failed("This Mac's meeting audio format cannot be mixed safely. Choose Microphone or System audio only."))
+                    continuation.resume(returning: .failed("This Mac’s meeting audio format cannot be mixed safely. Choose Microphone or System audio only."))
                     return
                 }
 

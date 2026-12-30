@@ -1,5 +1,42 @@
 # Dictator progress
 
+## On the Mac: 2.0.0 (build 293) checked on screen, voice checks skipped (2026-12-30)
+
+- The owner skipped the voice checks, asked for GitHub to be brought up to date and started using this build. Merged into `main`, not released. If dictation misbehaves in an app, start with section 3 of `docs/CHECK_ON_MAC.md`.
+- Installed with `./Scripts/install.sh` after a backup. History, usage and transcript files are byte-identical to before. Signed with `Dictator Local Signing`; the setup tour shows microphone, Accessibility and Speech Recognition on.
+- Tests: 505 run, 10 skipped, 0 failures. The branch built without compile errors.
+- Fixed: a reinstall with an unanswered keychain prompt signed ad-hoc and installed it (now the build stops instead); the snapshot test run hung with every silk view drawing on every core; the snapshot test left sample settings on for later tests; at 980 wide the Insights and Meeting notes lines were cut off and four others shrank; the rank in Insights was faint over the silk. README pictures redrawn.
+- Seen live: all eight pages in a 980-wide window and full screen, light and dark, with title, line and sheet edge in the same place. Menu bar card (inset the same on both sides, lights up faintly, a click opens the window), ticks on Microphone and Engine, engine matches Settings. Settings search for "clipboard", "preferred" and "logs". Setup tour. 0.0% CPU with Home open and idle.
+- NOT checked: anything that needs a voice (including Esc and a meeting recording), the title during a recording or with a chosen file, a long shortcut on Home, a long microphone name, a real login launch (an imitation could not be made to carry the login mark), keyboard only, VoiceOver, Reduce Motion.
+- Left as they are: the row buttons on Home cover the end of a long line while the pointer is on the row; Home drops its figures in a narrow window.
+- If the screen locks, `install.sh` waits at a keychain window, and the snapshot run can hang in `ParakeetFileTranscriberTests`; draw with `-only-testing:DictatorTests/HubSnapshotTests`.
+
+| Page | Score | Why |
+|---|---|---|
+| Home | 95 | Right at every size; row buttons can cover a long line |
+| Insights | 95 | Header fix seen live |
+| Style | 95 | Right at every size; levels not switched this time |
+| Transforms | 95 | Right at every size; no transform run this time |
+| Files | 92 | No file chosen this time |
+| Meeting notes | 90 | No recording yet |
+| Vocabulary | 93 | Only the empty state seen live |
+| Settings | 96 | Right at every size; search lands on the setting |
+
+## Written, NOT built or seen: one title height, menu card, small fixes (2026-12-29)
+
+- Every hub page has the same band (176 pt) and the same `StageHeader`. Home lost its greeting and daily line, and "Hold fn and talk." is its title. Insights, Files and a running meeting were cut down to fit. Rules: `docs/DESIGN_SYSTEM.md` › The bands.
+- The menu bar menu is now an `NSMenu` run by `MenuBarController.swift` instead of SwiftUI's `MenuBarExtra`, so the card fills the menu's width. It names the real engine, and opens the window after a login launch.
+- Esc after the key is up keeps the words but doesn't type them (`AppModel.stopBeforeTyping()`). Esc while holding offers Undo. The insertion code itself was not touched.
+- Settings search scrolls to the setting. Setup doesn't need Speech Recognition for Parakeet or Whisper. Readable ghost buttons on the silk, calmer icons, shorter subtitles.
+- Checked on Linux only: the app code type checks against stand-ins for Apple's frameworks, and the tests parse. NOT done: a build, the unit tests, and anything live. The README pictures still show the old, taller headers.
+- Next: `docs/CHECK_ON_MAC.md` on the Mac, starting with "New since the last check".
+
+## Completed: README and changelog cover the merged features (2026-12-28)
+
+- Added what came in with the merge: Whisper dictation, spoken lists and paragraphs, the file queue, speaker labels, microphone order, lowering audio, and transcribing the latest dictation again. Each was checked against the code, not in the running app.
+- "Format speaker turns" only alternates Speaker 1 and Speaker 2 by paragraph. The README says plainly that speakers are not identified.
+- NOT checked live yet: Whisper dictation, the file queue and speaker tools. Try them before releasing, since the README now promises them.
+
 ## Completed: 2.0 checked on the Mac and merged into main (2026-12-28), not released
 
 - main (Whisper engine, writing structure, batch queue, speaker tools) is merged into `cleo/zealous-euler-6sdtez`. Data backed up first to `~/Dictator-backups/2026-12-27-before-2.0/`. 501 tests, 10 skipped, 0 failures.

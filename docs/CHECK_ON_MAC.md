@@ -1,12 +1,12 @@
 # Checking 2.0 on a Mac
 
-For the agent (or person) with the Mac. Version 2.0.0 was written where Xcode can't run, so nothing in it has been built, tested in full, or seen. Your job is to find out what is wrong, fix it, and say honestly what you checked.
+For the agent (or person) with the Mac. Most of 2.0.0 was built and seen on 2026-12-28 (see `PROGRESS.md`). The changes after that were written where Xcode can't run, so they have not been built, tested or seen. Your job is to find out what is wrong, fix it, and say honestly what you checked.
 
 Read `AGENTS.md` first. Three rules matter most here: install only through the scripts, never run a build from `.build/`, and leave the text insertion code as it is unless it is what's broken.
 
 ## 1. Get it and build it
 
-The work is on the branch `cleo/zealous-euler-6sdtez`, in [pull request 5](https://github.com/ruddvz/dictator/pull/5). Use the existing copy in `~/Projects/Dictator`. If `git status` shows changes there, stop and ask before switching. Before installing, make a backup in the old version: Settings → Data & privacy.
+The work is on the branch `cleo/zealous-euler-6sdtez`, in [pull request 6](https://github.com/ruddvz/dictator/pull/6). Use the existing copy in `~/Projects/Dictator`. If `git status` shows changes there, stop and ask before switching. Before installing, make a backup in the old version: Settings → Data & privacy.
 
 ```sh
 cd ~/Projects/Dictator
@@ -22,6 +22,18 @@ git fetch origin && git switch cleo/zealous-euler-6sdtez && git pull --ff-only
 - Settings → About must read "Version 2.0.0 Silk, build N (commit)", with no "+", and the same as `./Scripts/version.sh`.
 - Dictation history, words, settings and Accessibility permission from the old version must still be there.
 
+### New since the last check
+
+Look at these first.
+
+1. **Titles.** Go through ⌘1 to ⌘7 and Settings. The title, the line under it and the sheet's top edge must not move by a point, at 980 × 680, 1240 × 860 and full screen. Do the same with a meeting recording and with a file chosen.
+2. **Home** has no greeting. "Hold fn and talk." is the title, with the keycap level with the words. Try a long shortcut such as ⌃⌥⇧Space.
+3. **Menu bar menu.** The card reaches both edges, also with a long microphone name. It lights up under the pointer, and a click opens the window. Drop-downs show their tick and their current value. The engine shown is the one in Settings.
+4. **Login launch.** Quit, start Dictator with no window (as at login), then choose Open Dictator in the menu.
+5. **Esc.** While holding: cancelled, with Undo. After letting go, before the text lands: nothing is typed and the words are on the card. Then dictate again: it types as usual, exactly once.
+6. **Settings search.** "clipboard", "preferred" and "logs" each scroll to the setting and light it.
+7. **Setup tour** with Parakeet chosen: Speech Recognition is marked optional and doesn't block.
+
 ## 2. Look at every page
 
 ```sh
@@ -33,8 +45,8 @@ This draws every page full and empty at 1240 × 860, and full at 980 × 680, in 
 
 | Page | Look for |
 | --- | --- |
-| Every page | The sheet's edge slides when you change page. Title and first line start at the same x. Nothing is cut off at 980 × 680. Text over the bright part of the silk is easy to read. |
-| Home | The line fits at every width. Figures fold into a row when the window is narrow. The open dictation isn't listed twice. Undo works after a delete. |
+| Every page | The title and the sheet's edge stay in one place when you change page. Title and first line start at the same x. Nothing is cut off at 980 × 680. Text over the bright part of the silk is easy to read. |
+| Home | The line fits at every width. Figures give way to the words when the window is narrow. The open dictation isn't listed twice. Undo works after a delete. |
 | Insights | The day under the pointer is read out. Month names don't collide. A single day of data and no data both look deliberate. |
 | Style | The struck-out sentence matches the chosen level. Tone choices are saved. |
 | Transforms | The rail scrolls with many of your own transforms. ⌘↩ runs the chosen one. Use this version, then undo. |
@@ -55,6 +67,10 @@ These need a person to hold fn and speak, so ask the owner. Quit other dictation
 4. A password field: nothing is typed.
 5. Watch the pill over a light and a dark window: listening, writing, typed, cancelled, failed.
 6. Unplug the microphone while speaking. Turn Accessibility off, then on.
+7. Choose WhisperKit in Settings → Dictation, download its default model, and dictate in English and in one other language with Auto-detect.
+8. Say "first ... second ... third ..." and a dictation of 60 words or more: a list, then paragraphs.
+9. Drop three recordings on Files at once: all three finish, and a failed one can be retried.
+10. Record a two-minute meeting, format its speaker turns, and rename Speaker 1.
 
 ## 4. Access and speed
 
@@ -69,7 +85,7 @@ These need a person to hold fn and speak, so ask the owner. Quit other dictation
 ./Scripts/readme-shots.sh
 ```
 
-It redraws `docs/assets/screens` from the app with sample text. Look at each picture. If the silk is missing, take window captures instead, but only with the owner's agreement and with nothing private in them. Then remove the README's line "These pictures are drawings of the 2.0 design", because it will no longer be true.
+It redraws `docs/assets/screens` from the app with sample text. Look at each picture. If the silk is missing, take window captures instead, but only with the owner's agreement and with nothing private in them. The ones in the repository still show the old, taller headers, so commit the new ones.
 
 ## 6. Finish
 
