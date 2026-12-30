@@ -1,15 +1,25 @@
 # Dictator progress
 
-## On the Mac: build 2.0.0 checked in part (2026-12-30), voice checks still open
+## On the Mac: 2.0.0 (build 293) checked on screen, voice checks still open (2026-12-30)
 
-- Installed with `./Scripts/install.sh` after a backup. History, usage and transcript files were byte-identical after the first install, and the signature is unchanged (`Dictator Local Signing`).
+- Installed with `./Scripts/install.sh` after a backup. History, usage and transcript files are byte-identical to before. Signed with `Dictator Local Signing`; the setup tour shows microphone, Accessibility and Speech Recognition on.
 - Tests: 505 run, 10 skipped, 0 failures. The branch built without compile errors.
-- Fixed: the snapshot test run hung because every silk view drew on every core, replaced sizes included; the snapshot test left its sample settings on for later tests; at 980 wide the Insights and Meeting notes lines were cut off and four others shrank; the rank in Insights was faint over the silk. README pictures redrawn.
-- Measured in the drawn pictures at 980 wide: title, line and sheet edge sit in the same place on all eight pages.
-- Seen live (before the header fixes): every page at 1226 x 976 and 980 x 680, dark and light partly.
-- NOT checked: full screen, a running meeting, a chosen file, the menu bar menu and card, login launch, Esc, Settings search, the setup tour, anything that needs a voice.
-- Left as they are: the row buttons on Home cover the end of a long line while the pointer is on the row; Home drops its figures (doesn't fold them) in a narrow window.
+- Fixed: a reinstall with an unanswered keychain prompt signed ad-hoc and installed it (now the build stops instead); the snapshot test run hung with every silk view drawing on every core; the snapshot test left sample settings on for later tests; at 980 wide the Insights and Meeting notes lines were cut off and four others shrank; the rank in Insights was faint over the silk. README pictures redrawn.
+- Seen live: all eight pages in a 980-wide window and full screen, light and dark, with title, line and sheet edge in the same place. Menu bar card (inset the same on both sides, lights up faintly, a click opens the window), ticks on Microphone and Engine, engine matches Settings. Settings search for "clipboard", "preferred" and "logs". Setup tour. 0.0% CPU with Home open and idle.
+- NOT checked: anything that needs a voice (including Esc and a meeting recording), the title during a recording or with a chosen file, a long shortcut on Home, a long microphone name, a real login launch (an imitation could not be made to carry the login mark), keyboard only, VoiceOver, Reduce Motion.
+- Left as they are: the row buttons on Home cover the end of a long line while the pointer is on the row; Home drops its figures in a narrow window.
 - If the screen locks, `install.sh` waits at a keychain window, and the snapshot run can hang in `ParakeetFileTranscriberTests`; draw with `-only-testing:DictatorTests/HubSnapshotTests`.
+
+| Page | Score | Why |
+|---|---|---|
+| Home | 95 | Right at every size; row buttons can cover a long line |
+| Insights | 95 | Header fix seen live |
+| Style | 95 | Right at every size; levels not switched this time |
+| Transforms | 95 | Right at every size; no transform run this time |
+| Files | 92 | No file chosen this time |
+| Meeting notes | 90 | No recording yet |
+| Vocabulary | 93 | Only the empty state seen live |
+| Settings | 96 | Right at every size; search lands on the setting |
 
 ## Written, NOT built or seen: one title height, menu card, small fixes (2026-12-29)
 
